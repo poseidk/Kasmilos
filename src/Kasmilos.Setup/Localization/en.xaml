@@ -1,0 +1,123 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- ===== Application ===== -->
+    <sys:String x:Key="AppAdminRequiredMessage">The installer was launched without administrator privileges.&#x0a;&#x0a;To install or uninstall Kasmilos, run Kasmilos.Setup as administrator.&#x0a;To preview the interface without modifying the system, use the --dev argument.</sys:String>
+
+    <!-- ===== Window & Header ===== -->
+    <sys:String x:Key="WindowTitle">Kasmilos Setup</sys:String>
+    <sys:String x:Key="HeaderCloseTooltip">Close</sys:String>
+    <sys:String x:Key="HeaderMinimizeTooltip">Minimize</sys:String>
+    <sys:String x:Key="LanguageButtonTooltip">Interface language</sys:String>
+    <sys:String x:Key="LanguageMenuEnglish">EN</sys:String>
+    <sys:String x:Key="LanguageMenuRussian">RU</sys:String>
+
+    <!-- ===== Welcome Screen ===== -->
+    <sys:String x:Key="WelcomeTitleDefault">Installation</sys:String>
+    <sys:String x:Key="WelcomeTitleInstalled">Kasmilos is installed</sys:String>
+    <sys:String x:Key="WelcomeSubtitle">Daily gaming time limit, block schedule, and bypass protection.</sys:String>
+    <sys:String x:Key="InstallPathLabel">Install folder</sys:String>
+    <sys:String x:Key="StateLabel">Status</sys:String>
+    <sys:String x:Key="ComponentsTitle">Components to install</sys:String>
+    <sys:String x:Key="ComponentsCore">Kasmilos Core - limits, blocking, and protection service</sys:String>
+    <sys:String x:Key="ComponentsGuard">Kasmilos Guard - monitors Core and restores protection</sys:String>
+    <sys:String x:Key="ComponentsUi">Kasmilos - tray app, banners, and block calendar</sys:String>
+    <sys:String x:Key="PurgeDataCheckText">Also remove statistics and settings</sys:String>
+    <sys:String x:Key="InstallButtonText">Install</sys:String>
+    <sys:String x:Key="UninstallButtonText">Uninstall</sys:String>
+
+    <!-- ===== Progress Screen ===== -->
+    <sys:String x:Key="ProgressTitleInstalling">Installing…</sys:String>
+    <sys:String x:Key="ProgressTitleInstall">Installing Kasmilos</sys:String>
+    <sys:String x:Key="ProgressTitleUninstall">Uninstalling Kasmilos</sys:String>
+    <sys:String x:Key="ProgressTitleUninstalled">Kasmilos uninstalled</sys:String>
+    <sys:String x:Key="ProgressStagePreparing">Preparing…</sys:String>
+    <sys:String x:Key="ProgressHintKeepingOpen">Do not close the installer window.</sys:String>
+    <sys:String x:Key="ProgressHintFailed">Operation incomplete - check the log and try again.</sys:String>
+    <sys:String x:Key="ProgressHintUninstalled">Application, services, and shortcuts have been removed.</sys:String>
+    <sys:String x:Key="LogErrorPrefix">ERROR: {0}</sys:String>
+    <sys:String x:Key="BackButtonText">Back</sys:String>
+    <sys:String x:Key="CloseButtonText">Close</sys:String>
+    <sys:String x:Key="InstallInterruptedTitle">Installation interrupted</sys:String>
+    <sys:String x:Key="UninstallInterruptedTitle">Uninstallation interrupted</sys:String>
+
+    <!-- ===== Finish Screen ===== -->
+    <sys:String x:Key="FinishTitleText">Installed</sys:String>
+    <sys:String x:Key="FinishSubtitle">Services are registered and stopped. Protection is enabled inside Kasmilos.</sys:String>
+    <sys:String x:Key="DesktopShortcutCheckText">Create desktop shortcut</sys:String>
+    <sys:String x:Key="StartMenuShortcutCheckText">Create Start Menu shortcut</sys:String>
+    <sys:String x:Key="OpenUiCheckText">Launch Kasmilos</sys:String>
+    <sys:String x:Key="FinishButtonText">Finish</sys:String>
+
+    <!-- ===== Confirmation ===== -->
+    <sys:String x:Key="ConfirmCancelText">Cancel</sys:String>
+    <sys:String x:Key="ConfirmAcceptRunLimiterText">Yes, start limiter</sys:String>
+    <sys:String x:Key="ConfirmUninstallTitle">Uninstall Kasmilos?</sys:String>
+    <sys:String x:Key="ConfirmUninstallBodyPurge">Services, shortcuts, program files, statistics, and settings will be removed.</sys:String>
+    <sys:String x:Key="ConfirmUninstallBodyKeep">Services, shortcuts, and program files will be removed. Statistics and settings will be kept.</sys:String>
+    <sys:String x:Key="ConfirmUninstallWarning">Uninstallation only works while the limiter is unlocked: services must be stopped.</sys:String>
+
+    <!-- ===== Host Status ===== -->
+    <sys:String x:Key="StateNotInstalled">Not installed - ready to install.</sys:String>
+    <sys:String x:Key="StateBlockedServices">Blocked: Kasmilos services are running.</sys:String>
+    <sys:String x:Key="StateBlockedReadOnly">Blocked: install folder is write-protected.</sys:String>
+    <sys:String x:Key="StateInstalledStopped">Installed, services stopped - ready to uninstall.</sys:String>
+    <sys:String x:Key="BlockedReasonText">Unlock the limiter first using the 48-hour timelock in Kasmilos or emergency unlock with random text. Installation and removal are unavailable while protection is active.</sys:String>
+
+    <!-- ===== Dev Panel ===== -->
+    <sys:String x:Key="DevStateFresh">Not installed</sys:String>
+    <sys:String x:Key="DevStateInstalled">Installed {0}</sys:String>
+    <sys:String x:Key="DevStateProtected">Installed {0}, protection active</sys:String>
+    <sys:String x:Key="DevStateError">Error</sys:String>
+    <sys:String x:Key="DevScenarioFresh">Fresh</sys:String>
+    <sys:String x:Key="DevScenarioInstalled">Installed</sys:String>
+    <sys:String x:Key="DevScenarioLocked">Locked</sys:String>
+    <sys:String x:Key="DevScenarioError">Error</sys:String>
+
+    <!-- ===== Install Steps ===== -->
+    <sys:String x:Key="ProgressInstallDirectory">Install folder: {0}</sys:String>
+    <sys:String x:Key="ProgressCreatingDirectory">Creating install folder…</sys:String>
+    <sys:String x:Key="ProgressExtracting">Extracting components…</sys:String>
+    <sys:String x:Key="ProgressExtractingStep">Extracting {0} of {1}…</sys:String>
+    <sys:String x:Key="ProgressDataPermissions">Setting permissions on {0}…</sys:String>
+    <sys:String x:Key="ProgressCopyUninstaller">Copying KasmilosUninstaller.exe…</sys:String>
+    <sys:String x:Key="ProgressRegisterUninstaller">Registering in Apps &amp; Features…</sys:String>
+    <sys:String x:Key="ProgressRegisterCore">Registering KasmilosCore service…</sys:String>
+    <sys:String x:Key="ProgressRegisterGuard">Registering KasmilosGuard service…</sys:String>
+    <sys:String x:Key="ProgressSavingLanguage">Saving interface language…</sys:String>
+    <sys:String x:Key="ProgressInstallDone">Installation complete.</sys:String>
+
+    <!-- ===== Uninstall Steps ===== -->
+    <sys:String x:Key="ProgressUnharden">Disabling self-protection (--unharden)…</sys:String>
+    <sys:String x:Key="ProgressStoppingServices">Stopping services…</sys:String>
+    <sys:String x:Key="ProgressStoppingUiAgent">Stopping Kasmilos.UiAgent…</sys:String>
+    <sys:String x:Key="ProgressDeletingServices">Removing services…</sys:String>
+    <sys:String x:Key="ProgressDeletingTask">Removing KasmilosGuardEnsure task…</sys:String>
+    <sys:String x:Key="ProgressDeletingShortcuts">Removing shortcuts…</sys:String>
+    <sys:String x:Key="ProgressDeletingDirectory">Removing {0}…</sys:String>
+    <sys:String x:Key="ProgressRemovingRegistry">Removing registry entry…</sys:String>
+    <sys:String x:Key="ProgressClearingLanguage">Removing language settings…</sys:String>
+    <sys:String x:Key="ProgressUninstallDone">Uninstallation complete.</sys:String>
+
+    <!-- ===== Errors ===== -->
+    <sys:String x:Key="ErrorPayloadMissing">payload.zip is not embedded in the installer. Rebuild using scripts\build-setup.ps1.</sys:String>
+    <sys:String x:Key="ErrorPayloadCorrupted">Failed to extract components: archive is corrupted or unavailable.</sys:String>
+    <sys:String x:Key="ErrorFileNotFound">{0} not found.</sys:String>
+    <sys:String x:Key="ErrorUninstallerCopy">Failed to copy the installer to {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorServiceRegister">sc.exe failed to register service {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorDeleteDirectory">Failed to remove {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorShortcutCreate">Failed to create shortcut {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorAppLaunch">Failed to launch Kasmilos: {0}</sys:String>
+    <sys:String x:Key="ErrorToolStart">Failed to start {0}.</sys:String>
+    <sys:String x:Key="ErrorShellUnavailable">WScript.Shell is unavailable.</sys:String>
+    <sys:String x:Key="ErrorShellNotCreated">Failed to create WScript.Shell.</sys:String>
+
+    <!-- ===== Operation Results ===== -->
+    <sys:String x:Key="ResultShortcutSkipped">Shortcut skipped.</sys:String>
+    <sys:String x:Key="ResultShortcutCreated">Shortcut created: {0}</sys:String>
+    <sys:String x:Key="ResultAppNotLaunched">Application was not launched.</sys:String>
+    <sys:String x:Key="ResultAppAlreadyRunning">Kasmilos is already running.</sys:String>
+    <sys:String x:Key="ResultAppLaunched">Kasmilos launched.</sys:String>
+
+</ResourceDictionary>

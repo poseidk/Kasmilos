@@ -1,0 +1,77 @@
+<Window x:Class="Kasmilos.UiAgent.OverlayBannerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kasmilos Overlay"
+        Width="460"
+        Height="168"
+        SizeToContent="Manual"
+        MaxWidth="720"
+        MaxHeight="320"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        FontFamily="{StaticResource FontFamilyPrimary}"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True">
+    <!-- Viewbox масштабирует только фиксированную карточку 460x168:
+         в углу масштаб 1.0, в центре ~1.39x. Размер окна анимируется явно,
+         поэтому автоподбор размеров контента отключен (SizeToContent="Manual"). -->
+    <Viewbox x:Name="BannerScale" Stretch="Uniform">
+        <Grid Width="460" Height="168">
+            <!-- Отступы оставляют место для тени, не обрезая текст и скругления. -->
+            <Border x:Name="BannerRoot"
+                    CornerRadius="{StaticResource CornerRadiusModal}"
+                    Background="{DynamicResource OverlayBannerBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                    BorderThickness="{StaticResource BorderThicknessBanner}"
+                    Margin="14,12,22,20">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.5" Color="{StaticResource ShadowColor}" />
+                </Border.Effect>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="AccentBar" Grid.Column="0" Background="{DynamicResource StatusWarningBrush}" CornerRadius="{StaticResource CornerRadiusBannerAccent}" />
+
+                    <StackPanel Grid.Column="1" Margin="16,10,16,10" VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleText"
+                                   Text="Kasmilos"
+                                   FontSize="{StaticResource FontSizeBannerTitle}"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource OverlayBannerTitleTextBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="MessageText"
+                                   Margin="0,4,0,0"
+                                   FontSize="{StaticResource FontSizeBannerMessage}"
+                                   Foreground="{DynamicResource OverlayBannerMessageTextBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="CountdownText"
+                                   Margin="0,5,0,0"
+                                   FontSize="{StaticResource FontSizeBannerCountdown}"
+                                   FontWeight="Bold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{DynamicResource OverlayBannerCountdownTextBrush}"
+                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="HintText"
+                                   Margin="0,4,0,0"
+                                   FontSize="{StaticResource FontSizeBannerHint}"
+                                   Foreground="{DynamicResource OverlayBannerHintTextBrush}"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Viewbox>
+</Window>

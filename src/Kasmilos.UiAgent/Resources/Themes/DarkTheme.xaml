@@ -1,0 +1,138 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Единственное место в проекте, где задаются конкретные цвета интерфейса.
+         Ключи описывают роль поверхности, текста или состояния, а не оттенок.
+         Дизайн-система: графитовая база плюс янтарный акцент. -->
+
+    <!-- Поверхности -->
+    <SolidColorBrush x:Key="SurfaceBaseBrush" Color="#101114" />
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#17191E" />
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#20232A" />
+    <SolidColorBrush x:Key="SurfaceInputBrush" Color="#13151A" />
+    <SolidColorBrush x:Key="SurfaceOverlayBrush" Color="#B3090A0D" />
+    <SolidColorBrush x:Key="SurfaceDisabledOverlayBrush" Color="#99101114" />
+
+    <!-- Границы -->
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#242832" />
+    <SolidColorBrush x:Key="BorderDefaultBrush" Color="#2B2F3A" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#3B4150" />
+
+    <!-- Текст -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F4F8" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9BA3B4" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#838B9C" />
+    <SolidColorBrush x:Key="TextOnAccentBrush" Color="#14110B" />
+    <SolidColorBrush x:Key="TextOnDangerBrush" Color="#FFFFFF" />
+
+    <!-- Акцент -->
+    <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#E5A93C" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#F0B952" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#CC932E" />
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="#26E5A93C" />
+
+    <!-- Контролы: фон и рамка вторичных кнопок заметно отделяются от SurfaceElevatedBrush и SurfaceCardBrush -->
+    <SolidColorBrush x:Key="ControlBgBrush" Color="#2A2F3B" />
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#343A49" />
+    <SolidColorBrush x:Key="ControlPressedBrush" Color="#21252F" />
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#383F4F" />
+    <SolidColorBrush x:Key="ControlDisabledBgBrush" Color="#1B1E25" />
+    <SolidColorBrush x:Key="ControlDisabledTextBrush" Color="#5B6272" />
+    <SolidColorBrush x:Key="ControlSelectedBrush" Color="#2E3340" />
+
+    <!-- Состояния -->
+    <SolidColorBrush x:Key="StatusOkBrush" Color="#34C782" />
+    <SolidColorBrush x:Key="StatusWarningBrush" Color="#E5A93C" />
+    <SolidColorBrush x:Key="StatusDangerBrush" Color="#E05252" />
+    <SolidColorBrush x:Key="StatusDangerHoverBrush" Color="#EC6868" />
+    <SolidColorBrush x:Key="StatusDangerSubtleBrush" Color="#24E05252" />
+    <SolidColorBrush x:Key="StatusDangerSubtleBorderBrush" Color="#4DE05252" />
+    <SolidColorBrush x:Key="StatusInfoSubtleBrush" Color="#1F2229" />
+    <SolidColorBrush x:Key="StatusInfoSubtleBorderBrush" Color="#2B2F3A" />
+    <SolidColorBrush x:Key="StatusWarningSubtleBrush" Color="#26E5A93C" />
+    <SolidColorBrush x:Key="StatusWarningSubtleBorderBrush" Color="#4DE5A93C" />
+    <SolidColorBrush x:Key="StatusOkSubtleBrush" Color="#2634C782" />
+    <SolidColorBrush x:Key="StatusOkSubtleBorderBrush" Color="#4D34C782" />
+
+    <!-- Топливная шкала: неактивный сегмент и риски линейки -->
+    <SolidColorBrush x:Key="GaugeInactiveSegmentBrush" Color="#2A2E37" />
+
+    <!-- Скроллбар: тонкий тёмный трек и ползунок, чтобы нигде не появлялся белый системный -->
+    <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="#13151A" />
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#3B4150" />
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#4A5264" />
+
+    <!-- Тени -->
+    <Color x:Key="ShadowColor">#000000</Color>
+    <SolidColorBrush x:Key="ShadowBrush" Color="{StaticResource ShadowColor}" />
+
+    <!-- Баннер-оверлей: графитовый фон, рамки и статусы старта, предупреждения и лимита -->
+    <Color x:Key="OverlayBannerBackgroundColor">#EB17191E</Color>
+    <SolidColorBrush x:Key="OverlayBannerBackgroundBrush" Color="{StaticResource OverlayBannerBackgroundColor}" />
+
+    <Color x:Key="OverlayBannerTitleTextColor">#F2F4F8</Color>
+    <SolidColorBrush x:Key="OverlayBannerTitleTextBrush" Color="{StaticResource OverlayBannerTitleTextColor}" />
+
+    <Color x:Key="OverlayBannerMessageTextColor">#9BA3B4</Color>
+    <SolidColorBrush x:Key="OverlayBannerMessageTextBrush" Color="{StaticResource OverlayBannerMessageTextColor}" />
+
+    <Color x:Key="OverlayBannerCountdownTextColor">#E05252</Color>
+    <SolidColorBrush x:Key="OverlayBannerCountdownTextBrush" Color="{StaticResource OverlayBannerCountdownTextColor}" />
+
+    <Color x:Key="OverlayBannerHintTextColor">#838B9C</Color>
+    <SolidColorBrush x:Key="OverlayBannerHintTextBrush" Color="{StaticResource OverlayBannerHintTextColor}" />
+
+    <Color x:Key="OverlayBannerStartAccentColor">#34C782</Color>
+    <SolidColorBrush x:Key="OverlayBannerStartAccentBrush" Color="{StaticResource OverlayBannerStartAccentColor}" />
+
+    <Color x:Key="OverlayBannerStartBorderColor">#2B2F3A</Color>
+    <SolidColorBrush x:Key="OverlayBannerStartBorderBrush" Color="{StaticResource OverlayBannerStartBorderColor}" />
+
+    <Color x:Key="OverlayBannerWarningAccentColor">#E5A93C</Color>
+    <SolidColorBrush x:Key="OverlayBannerWarningAccentBrush" Color="{StaticResource OverlayBannerWarningAccentColor}" />
+
+    <Color x:Key="OverlayBannerWarningBorderColor">#3B4150</Color>
+    <SolidColorBrush x:Key="OverlayBannerWarningBorderBrush" Color="{StaticResource OverlayBannerWarningBorderColor}" />
+
+    <Color x:Key="OverlayBannerWarningBorderPulseColor">#E5A93C</Color>
+    <SolidColorBrush x:Key="OverlayBannerWarningBorderPulseBrush" Color="{StaticResource OverlayBannerWarningBorderPulseColor}" />
+
+    <Color x:Key="OverlayBannerDangerAccentColor">#E05252</Color>
+    <SolidColorBrush x:Key="OverlayBannerDangerAccentBrush" Color="{StaticResource OverlayBannerDangerAccentColor}" />
+
+    <Color x:Key="OverlayBannerDangerBorderColor">#3B4150</Color>
+    <SolidColorBrush x:Key="OverlayBannerDangerBorderBrush" Color="{StaticResource OverlayBannerDangerBorderColor}" />
+
+    <Color x:Key="OverlayBannerDangerBorderPulseColor">#E05252</Color>
+    <SolidColorBrush x:Key="OverlayBannerDangerBorderPulseBrush" Color="{StaticResource OverlayBannerDangerBorderPulseColor}" />
+
+    <!-- Капча: картинка рисуется кодом, цвета берутся из темы -->
+    <Color x:Key="CaptchaBackgroundColor">#13151A</Color>
+    <SolidColorBrush x:Key="CaptchaBackgroundBrush" Color="{StaticResource CaptchaBackgroundColor}" />
+
+    <Color x:Key="CaptchaBorderColor">#3B4150</Color>
+    <SolidColorBrush x:Key="CaptchaBorderBrush" Color="{StaticResource CaptchaBorderColor}" />
+
+    <Color x:Key="CaptchaTextColor">#F2F4F8</Color>
+    <SolidColorBrush x:Key="CaptchaTextBrush" Color="{StaticResource CaptchaTextColor}" />
+
+    <Color x:Key="CaptchaGridColor">#14E5A93C</Color>
+    <SolidColorBrush x:Key="CaptchaGridBrush" Color="{StaticResource CaptchaGridColor}" />
+
+    <!-- Иконка трея: нейтраль, янтарный остаток, критический остаток и блокировка -->
+    <Color x:Key="TrayIconOffColor">#8A8F98</Color>
+    <SolidColorBrush x:Key="TrayIconOffBrush" Color="{StaticResource TrayIconOffColor}" />
+
+    <Color x:Key="TrayIconAmberColor">#E5A93C</Color>
+    <SolidColorBrush x:Key="TrayIconAmberBrush" Color="{StaticResource TrayIconAmberColor}" />
+
+    <Color x:Key="TrayIconAmberDarkColor">#6E501A</Color>
+    <SolidColorBrush x:Key="TrayIconAmberDarkBrush" Color="{StaticResource TrayIconAmberDarkColor}" />
+
+    <Color x:Key="TrayIconCrimsonColor">#E03E52</Color>
+    <SolidColorBrush x:Key="TrayIconCrimsonBrush" Color="{StaticResource TrayIconCrimsonColor}" />
+
+    <Color x:Key="TrayIconBurgundyColor">#6B1A26</Color>
+    <SolidColorBrush x:Key="TrayIconBurgundyBrush" Color="{StaticResource TrayIconBurgundyColor}" />
+
+</ResourceDictionary>

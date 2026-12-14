@@ -1,0 +1,103 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Шаблон без переводов: ключи повторяют ru.xaml 1-в-1.
+         Пустое значение задается через String.Empty: пустой элемент sys:String
+         в скомпилированном BAML не создается. -->
+    <x:Static x:Key="AppAdminRequiredMessage" Member="sys:String.Empty" />
+    <x:Static x:Key="WindowTitle" Member="sys:String.Empty" />
+    <x:Static x:Key="HeaderCloseTooltip" Member="sys:String.Empty" />
+    <x:Static x:Key="HeaderMinimizeTooltip" Member="sys:String.Empty" />
+    <x:Static x:Key="LanguageButtonTooltip" Member="sys:String.Empty" />
+    <x:Static x:Key="LanguageMenuEnglish" Member="sys:String.Empty" />
+    <x:Static x:Key="LanguageMenuRussian" Member="sys:String.Empty" />
+    <x:Static x:Key="WelcomeTitleDefault" Member="sys:String.Empty" />
+    <x:Static x:Key="WelcomeTitleInstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="WelcomeSubtitle" Member="sys:String.Empty" />
+    <x:Static x:Key="InstallPathLabel" Member="sys:String.Empty" />
+    <x:Static x:Key="StateLabel" Member="sys:String.Empty" />
+    <x:Static x:Key="ComponentsTitle" Member="sys:String.Empty" />
+    <x:Static x:Key="ComponentsCore" Member="sys:String.Empty" />
+    <x:Static x:Key="ComponentsGuard" Member="sys:String.Empty" />
+    <x:Static x:Key="ComponentsUi" Member="sys:String.Empty" />
+    <x:Static x:Key="PurgeDataCheckText" Member="sys:String.Empty" />
+    <x:Static x:Key="InstallButtonText" Member="sys:String.Empty" />
+    <x:Static x:Key="UninstallButtonText" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressTitleInstalling" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressTitleInstall" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressTitleUninstall" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressTitleUninstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressStagePreparing" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressHintKeepingOpen" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressHintFailed" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressHintUninstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="LogErrorPrefix" Member="sys:String.Empty" />
+    <x:Static x:Key="BackButtonText" Member="sys:String.Empty" />
+    <x:Static x:Key="CloseButtonText" Member="sys:String.Empty" />
+    <x:Static x:Key="InstallInterruptedTitle" Member="sys:String.Empty" />
+    <x:Static x:Key="UninstallInterruptedTitle" Member="sys:String.Empty" />
+    <x:Static x:Key="FinishTitleText" Member="sys:String.Empty" />
+    <x:Static x:Key="FinishSubtitle" Member="sys:String.Empty" />
+    <x:Static x:Key="DesktopShortcutCheckText" Member="sys:String.Empty" />
+    <x:Static x:Key="StartMenuShortcutCheckText" Member="sys:String.Empty" />
+    <x:Static x:Key="OpenUiCheckText" Member="sys:String.Empty" />
+    <x:Static x:Key="FinishButtonText" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmCancelText" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmAcceptRunLimiterText" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmUninstallTitle" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmUninstallBodyPurge" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmUninstallBodyKeep" Member="sys:String.Empty" />
+    <x:Static x:Key="ConfirmUninstallWarning" Member="sys:String.Empty" />
+    <x:Static x:Key="StateNotInstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="StateBlockedServices" Member="sys:String.Empty" />
+    <x:Static x:Key="StateBlockedReadOnly" Member="sys:String.Empty" />
+    <x:Static x:Key="StateInstalledStopped" Member="sys:String.Empty" />
+    <x:Static x:Key="BlockedReasonText" Member="sys:String.Empty" />
+    <x:Static x:Key="DevStateFresh" Member="sys:String.Empty" />
+    <x:Static x:Key="DevStateInstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="DevStateProtected" Member="sys:String.Empty" />
+    <x:Static x:Key="DevStateError" Member="sys:String.Empty" />
+    <x:Static x:Key="DevScenarioFresh" Member="sys:String.Empty" />
+    <x:Static x:Key="DevScenarioInstalled" Member="sys:String.Empty" />
+    <x:Static x:Key="DevScenarioLocked" Member="sys:String.Empty" />
+    <x:Static x:Key="DevScenarioError" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressInstallDirectory" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressCreatingDirectory" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressExtracting" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressExtractingStep" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressDataPermissions" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressCopyUninstaller" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressRegisterUninstaller" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressRegisterCore" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressRegisterGuard" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressSavingLanguage" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressInstallDone" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressUnharden" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressStoppingServices" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressStoppingUiAgent" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressDeletingServices" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressDeletingTask" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressDeletingShortcuts" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressDeletingDirectory" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressRemovingRegistry" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressClearingLanguage" Member="sys:String.Empty" />
+    <x:Static x:Key="ProgressUninstallDone" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorPayloadMissing" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorPayloadCorrupted" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorFileNotFound" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorUninstallerCopy" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorServiceRegister" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorDeleteDirectory" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorShortcutCreate" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorAppLaunch" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorToolStart" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorShellUnavailable" Member="sys:String.Empty" />
+    <x:Static x:Key="ErrorShellNotCreated" Member="sys:String.Empty" />
+    <x:Static x:Key="ResultShortcutSkipped" Member="sys:String.Empty" />
+    <x:Static x:Key="ResultShortcutCreated" Member="sys:String.Empty" />
+    <x:Static x:Key="ResultAppNotLaunched" Member="sys:String.Empty" />
+    <x:Static x:Key="ResultAppAlreadyRunning" Member="sys:String.Empty" />
+    <x:Static x:Key="ResultAppLaunched" Member="sys:String.Empty" />
+
+</ResourceDictionary>

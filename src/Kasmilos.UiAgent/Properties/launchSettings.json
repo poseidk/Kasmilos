@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Kasmilos.UiAgent": {
+      "commandName": "Project",
+      "commandLineArgs": "--dev"
+    }
+  }
+}

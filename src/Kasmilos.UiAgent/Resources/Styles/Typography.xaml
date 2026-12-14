@@ -1,0 +1,78 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Шрифты: системный Segoe UI (как в VS Code) для всего интерфейса и JetBrains Mono
+         для чисел, таймеров, степперов и вордмарка. Segoe UI дает нативные пропорции
+         и настоящие веса Regular / Medium / SemiBold / Bold без искусственного растяжения. -->
+    <FontFamily x:Key="FontFamilyPrimary">Segoe UI</FontFamily>
+    <FontFamily x:Key="FontFamilyMono">pack://application:,,,/Assets/Fonts/#JetBrains Mono</FontFamily>
+
+    <!-- Карточка защиты сохраняет прежний шрифт Inter: он компактнее по высоте строки
+         и держит собственный характер панели, пока остальное окно на Segoe UI. -->
+    <FontFamily x:Key="FontFamilyGuard">pack://application:,,,/Assets/Fonts/#Inter</FontFamily>
+
+    <!-- Шкала размеров основного окна -->
+    <sys:Double x:Key="FontSizeHero">32</sys:Double>
+    <sys:Double x:Key="FontSizeDisplay">24</sys:Double>
+    <sys:Double x:Key="FontSizeTitle">18</sys:Double>
+    <sys:Double x:Key="FontSizeHeadingLarge">16.5</sys:Double>
+    <sys:Double x:Key="FontSizeHeading">16</sys:Double>
+    <sys:Double x:Key="FontSizeSubheading">15</sys:Double>
+    <sys:Double x:Key="FontSizeBodyLarge">14.5</sys:Double>
+    <sys:Double x:Key="FontSizeBodyMedium">14</sys:Double>
+    <sys:Double x:Key="FontSizeBody">13.5</sys:Double>
+    <sys:Double x:Key="FontSizeBodySmall">13</sys:Double>
+    <sys:Double x:Key="FontSizeSection">13.5</sys:Double>
+    <sys:Double x:Key="FontSizeCaption">13</sys:Double>
+    <sys:Double x:Key="FontSizeCaptionSmall">12.5</sys:Double>
+    <sys:Double x:Key="FontSizeMicro">12.5</sys:Double>
+
+    <!-- Шкала размера баннера-оверлея -->
+    <sys:Double x:Key="FontSizeBannerCountdown">22</sys:Double>
+    <sys:Double x:Key="FontSizeBannerTitleLarge">20</sys:Double>
+    <sys:Double x:Key="FontSizeBannerTitleEmphasis">16</sys:Double>
+    <sys:Double x:Key="FontSizeBannerTitle">15</sys:Double>
+    <sys:Double x:Key="FontSizeBannerMessage">11.5</sys:Double>
+    <sys:Double x:Key="FontSizeBannerHint">10.5</sys:Double>
+
+    <!-- Базовые стили текста: SemiBold для заголовков и статусов, Normal для тела и пояснений -->
+    <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBodyLarge}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="MutedTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="Regular" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="BodyTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="Regular" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="CaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+        <Setter Property="FontWeight" Value="Regular" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="ModalTitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="ControlLabelTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+</ResourceDictionary>

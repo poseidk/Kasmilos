@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Kasmilos.Setup (dev)": {
+      "commandName": "Project",
+      "commandLineArgs": "--dev"
+    }
+  }
+}

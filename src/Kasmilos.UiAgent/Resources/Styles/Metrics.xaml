@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Строгая сетка радиусов: окно и подложка оверлеев - 10, карточки и модалки - 8,
+         кнопки/пресеты/степперы/вкладки - 6, статус-бейджи и мини-чипы - 4. -->
+    <CornerRadius x:Key="WindowCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusWindow">10</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusModal">8</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusCard">8</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusContainer">8</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusGroup">6</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusControl">6</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusSegmented">6</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusCompact">6</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusBadge">4</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusPill">16</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusSlider">2</CornerRadius>
+    <CornerRadius x:Key="CornerRadiusBannerAccent">13,0,0,13</CornerRadius>
+
+    <!-- Толщины границ -->
+    <Thickness x:Key="BorderThicknessNone">0</Thickness>
+    <Thickness x:Key="BorderThicknessDefault">1</Thickness>
+    <Thickness x:Key="BorderThicknessBanner">1.5</Thickness>
+    <Thickness x:Key="BorderThicknessBannerEmphasis">2</Thickness>
+
+    <!-- Отступы карточек, модалок и контролов -->
+    <Thickness x:Key="PaddingCard">14,12</Thickness>
+    <Thickness x:Key="PaddingCardCompact">14,12</Thickness>
+    <Thickness x:Key="PaddingCardDense">14,12</Thickness>
+    <Thickness x:Key="PaddingModal">20</Thickness>
+    <Thickness x:Key="PaddingContainer">12</Thickness>
+    <Thickness x:Key="PaddingPanel">14,12</Thickness>
+    <Thickness x:Key="PaddingControl">16,8</Thickness>
+    <Thickness x:Key="PaddingControlSecondary">14,7</Thickness>
+    <Thickness x:Key="PaddingControlCompact">10,7</Thickness>
+    <Thickness x:Key="PaddingSubtle">4,2</Thickness>
+    <Thickness x:Key="PaddingInput">12,7</Thickness>
+    <Thickness x:Key="PaddingTextInput">8,6</Thickness>
+    <Thickness x:Key="PaddingPill">16,7</Thickness>
+    <Thickness x:Key="PaddingSegment">10,0</Thickness>
+    <Thickness x:Key="PaddingSegmentGroup">2</Thickness>
+    <Thickness x:Key="PaddingMenu">4</Thickness>
+    <Thickness x:Key="PaddingBlock">12,10</Thickness>
+    <Thickness x:Key="PaddingBadge">7,2</Thickness>
+    <Thickness x:Key="PaddingCalendarHeader">10,4</Thickness>
+
+</ResourceDictionary>

@@ -1,0 +1,1725 @@
+﻿<Window x:Class="Kasmilos.UiAgent.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shared="clr-namespace:Kasmilos.Shared;assembly=Kasmilos.Shared"
+        xmlns:controls="clr-namespace:Kasmilos.UiAgent.Controls"
+        xmlns:sharedControls="clr-namespace:Kasmilos.Controls"
+        Title="Kasmilos"
+        Icon="/Assets/app.ico"
+        Width="900"
+        Height="560"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource FontFamilyPrimary}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Border CornerRadius="{StaticResource WindowCornerRadius}"
+            Background="{DynamicResource SurfaceBaseBrush}"
+            BorderBrush="{DynamicResource BorderDefaultBrush}"
+            BorderThickness="{StaticResource BorderThicknessDefault}"
+            Margin="14">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.5" Color="{StaticResource ShadowColor}" />
+        </Border.Effect>
+
+        <!-- Клип по тем же 10 px, что и рамка окна: ни оверлей, ни затемнение не выходят острыми углами наружу. -->
+        <Grid x:Name="RootGrid" SizeChanged="RootGrid_SizeChanged">
+            <Grid.Clip>
+                <RectangleGeometry x:Name="RootClip" RadiusX="10" RadiusY="10" />
+            </Grid.Clip>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Шапка: прозрачный фон обязателен, иначе пустые участки не ловят перетаскивание -->
+            <Border x:Name="HeaderBar"
+                    Grid.Row="0"
+                    Background="Transparent"
+                    Margin="14,7,14,6"
+                    Cursor="SizeAll"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Width="22"
+                            Height="22"
+                            RenderOptions.BitmapScalingMode="HighQuality"
+                            RenderOptions.EdgeMode="Unspecified"
+                            VerticalAlignment="Center">
+                        <Image Source="/Assets/app.png"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+
+                    <!-- Кнопки окна в одном контейнере: общая вертикальная ось с логотипом -->
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                        <Button Style="{StaticResource WindowControlButtonStyle}"
+                                Height="24"
+                                Width="38"
+                                Padding="0"
+                                ToolTip="{DynamicResource HeaderMinimizeTooltip}"
+                                VerticalAlignment="Center"
+                                Click="MinimizeButton_Click">
+                            <Path Width="10"
+                                  Height="10"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  SnapsToDevicePixels="True"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.3"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Data="M0.65,5 L9.35,5" />
+                        </Button>
+                        <Button Style="{StaticResource WindowCloseButtonStyle}"
+                                Height="24"
+                                Width="38"
+                                Padding="0"
+                                ToolTip="{DynamicResource HeaderCloseTooltip}"
+                                Margin="4,0,0,0"
+                                VerticalAlignment="Center"
+                                Click="CloseButton_Click">
+                            <Path Width="10"
+                                  Height="10"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  SnapsToDevicePixels="True"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.3"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Data="M0.65,0.65 L9.35,9.35 M9.35,0.65 L0.65,9.35" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Контент: две колонки, единый зазор 10 -->
+            <Grid Grid.Row="1" Margin="14,2,14,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Левая колонка: «Защита» прижата к нижней линии рабочей области -->
+                <Grid Grid.Column="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Статус -->
+                    <Border Grid.Row="0"
+                            Style="{StaticResource CardBorderStyle}"
+                            Padding="14,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0"
+                                       Text="{DynamicResource StatusTitle}"
+                                       Style="{StaticResource SectionTitleStyle}"
+                                       VerticalAlignment="Center" />
+
+                            <StackPanel Grid.Row="1" VerticalAlignment="Top" Margin="0,6,0,0">
+                                <controls:FuelGaugeControl x:Name="FuelGauge" VerticalAlignment="Top" />
+
+                                <!-- Нижний слот: в паузе защиты сжат в ноль, при активации
+                                     разъезжается по высоте вместе с карточкой «Защита». -->
+                                <Grid x:Name="StatusSlotHost"
+                                      Height="0"
+                                      Opacity="0"
+                                      Margin="0,6,0,0"
+                                      ClipToBounds="True">
+                                    <StackPanel x:Name="ActiveGamesPanel" Visibility="Collapsed" VerticalAlignment="Top">
+                                        <TextBlock x:Name="ActiveGamesText"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   FontWeight="Normal"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock x:Name="ActiveSessionText"
+                                                   Visibility="Collapsed"
+                                                   Margin="0,3,0,0"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   FontWeight="Normal"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="DayBlockedPanel" Visibility="Collapsed" VerticalAlignment="Top">
+                                        <TextBlock x:Name="DayBlockedText"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   FontWeight="Normal"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource StatusDangerBrush}" />
+                                        <TextBlock x:Name="DayBlockedUsageText"
+                                                   Visibility="Collapsed"
+                                                   Margin="0,3,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   FontWeight="Normal"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </StackPanel>
+
+                                    <!-- Пассивная сводка времени по играм: только отображение, без кликов -->
+                                    <StackPanel x:Name="TodayUsagePanel" Visibility="Collapsed" VerticalAlignment="Top">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="TodayUsageLabelText"
+                                                       FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                       FontWeight="Normal"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <StackPanel x:Name="TodayUsageChipsPanel"
+                                                        Orientation="Horizontal"
+                                                        Margin="6,0,0,0"
+                                                        VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TodayUsageMoreText"
+                                                   Visibility="Collapsed"
+                                                   Margin="0,3,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   FontWeight="Normal"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                        </Grid>
+                    </Border>
+
+                    <!-- Защита (Guard Shield) -->
+                    <Border x:Name="GuardShieldPanel"
+                            Grid.Row="2"
+                            Style="{StaticResource CardBorderStyle}"
+                            Background="{DynamicResource SurfaceInputBrush}"
+                            Padding="{StaticResource PaddingCardCompact}"
+                            Margin="0,10,0,0"
+                            Height="Auto"
+                            VerticalAlignment="Bottom"
+                            TextElement.FontFamily="{StaticResource FontFamilyGuard}"
+                            BorderBrush="{DynamicResource StatusWarningBrush}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0" Width="30" Height="30" Stretch="Uniform" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Grid x:Name="GuardPausedIcon" Width="24" Height="24">
+                                            <Path Data="M12,2.5 L4.5,5.5 V11.5 C4.5,16.5 7.8,20.5 12,22 C16.2,20.5 19.5,16.5 19.5,11.5 V5.5 Z"
+                                                  Fill="Transparent"
+                                                  Stroke="{DynamicResource StatusWarningBrush}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                            <Path Data="M4,4 L20,20"
+                                                  Stroke="{DynamicResource StatusWarningBrush}"
+                                                  StrokeThickness="2"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                        </Grid>
+                                        <Grid x:Name="GuardActiveIcon" Width="24" Height="24" Visibility="Collapsed">
+                                            <Path Data="M12,2.5 L4.5,5.5 V11.5 C4.5,16.5 7.8,20.5 12,22 C16.2,20.5 19.5,16.5 19.5,11.5 V5.5 Z"
+                                                  Fill="Transparent"
+                                                  Stroke="{DynamicResource StatusOkBrush}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" />
+                                            <Path Data="M8.5,12.2 L11,14.7 L15.8,9.8"
+                                                  Stroke="{DynamicResource StatusOkBrush}"
+                                                  StrokeThickness="2"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" />
+                                        </Grid>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="GuardShieldTitle"
+                                           Grid.Column="1"
+                                           Text="{DynamicResource GuardShieldTitlePaused}"
+                                           Margin="7,0,4,0"
+                                           FontSize="{StaticResource FontSizeHeading}"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource StatusWarningBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2"
+                                           Text="K A S M I L O S"
+                                           Margin="6,0,2,0"
+                                           FontFamily="{StaticResource FontFamilyMono}"
+                                           FontSize="{StaticResource FontSizeCaptionSmall}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Opacity="0.55"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <StackPanel Grid.Row="2" VerticalAlignment="Bottom">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="GuardCorePill"
+                                        Background="{DynamicResource StatusWarningSubtleBrush}"
+                                        BorderBrush="{DynamicResource StatusWarningSubtleBorderBrush}"
+                                        BorderThickness="{StaticResource BorderThicknessDefault}"
+                                        CornerRadius="6"
+                                        Padding="8,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="GuardCoreDot"
+                                                 Width="6"
+                                                 Height="6"
+                                                 VerticalAlignment="Center"
+                                                 Fill="{DynamicResource StatusWarningBrush}" />
+                                        <TextBlock Text="{DynamicResource GuardCoreLabel}"
+                                                   Margin="5,0,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock x:Name="GuardCoreValue"
+                                                   Text="{DynamicResource GuardCoreOff}"
+                                                   Margin="4,0,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   Foreground="{DynamicResource StatusWarningBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="GuardNtpPill"
+                                        Background="{DynamicResource StatusWarningSubtleBrush}"
+                                        BorderBrush="{DynamicResource StatusWarningSubtleBorderBrush}"
+                                        BorderThickness="{StaticResource BorderThicknessDefault}"
+                                        CornerRadius="6"
+                                        Padding="8,4"
+                                        Margin="6,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="GuardNtpDot"
+                                                 Width="6"
+                                                 Height="6"
+                                                 VerticalAlignment="Center"
+                                                 Fill="{DynamicResource StatusWarningBrush}" />
+                                        <TextBlock Text="{DynamicResource GuardNtpLabel}"
+                                                   Margin="5,0,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock x:Name="GuardNtpValue"
+                                                   Text="{DynamicResource GuardNtpOffline}"
+                                                   Margin="4,0,0,0"
+                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                   Foreground="{DynamicResource StatusWarningBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Слот действий: в компактном режиме целиком сжимается по высоте,
+                                 чтобы под кнопкой не оставалось пустого места. -->
+                            <Grid x:Name="GuardActionSlot" ClipToBounds="True">
+                                <StackPanel Margin="0,8,0,0">
+                                    <Button x:Name="StartServiceButton"
+                                            Content="{DynamicResource GuardStartButton}"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Height="34"
+                                            Padding="16,0"
+                                            HorizontalAlignment="Stretch"
+                                            Click="StartService_Click" />
+
+                                    <TextBlock x:Name="GuardStatusText"
+                                               Visibility="Collapsed"
+                                               Margin="0,6,0,0"
+                                               FontSize="{StaticResource FontSizeSection}"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource StatusWarningBrush}" />
+
+                                    <!-- Кнопка «Остановить» создается кодом только в сборке с DEV_KILLSWITCH -->
+                                    <StackPanel x:Name="DevForceStopHost" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Суточный лимит -->
+                    <Border Grid.Row="1"
+                            Style="{StaticResource CardBorderStyle}"
+                            Padding="14,10"
+                            Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource LimitTitle}" Style="{StaticResource SectionTitleStyle}" />
+
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Slider x:Name="LimitSlider"
+                                        Style="{StaticResource SliderStyle}"
+                                        Minimum="60"
+                                        Maximum="180"
+                                        TickFrequency="15"
+                                        IsSnapToTickEnabled="True"
+                                        SmallChange="15"
+                                        LargeChange="15"
+                                        Value="120"
+                                        VerticalAlignment="Center"
+                                        ValueChanged="LimitSlider_ValueChanged" />
+                                <TextBlock x:Name="LimitValueText"
+                                           Grid.Column="1"
+                                           FontFamily="{StaticResource FontFamilyMono}"
+                                           Text="120 min"
+                                           FontSize="{StaticResource FontSizeTitle}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           MinWidth="86"
+                                           Margin="16,0,0,0"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="ApplyLimitButton"
+                                        Grid.Column="0"
+                                        Content="{DynamicResource LimitApplyButton}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Height="34"
+                                        Padding="6,7"
+                                        Click="ApplyLimit_Click" />
+                                <Grid Grid.Column="1"
+                                      Height="18"
+                                      Margin="8,0,0,0"
+                                      VerticalAlignment="Center">
+                                    <Grid x:Name="LimitSummaryLayer"
+                                          VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="CurrentLimitText"
+                                                   Grid.Column="0"
+                                                   Text="{DynamicResource LimitCurrentNone}"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="{StaticResource FontSizeBodySmall}"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock x:Name="PendingLimitCompactText"
+                                                   Grid.Column="1"
+                                                   Visibility="Collapsed"
+                                                   Opacity="0"
+                                                   Margin="6,0,0,0"
+                                                   FontSize="10.5"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </Grid>
+                                    <TextBlock x:Name="PendingLimitBannerText"
+                                               Visibility="Collapsed"
+                                               Opacity="0"
+                                               FontSize="{StaticResource FontSizeBodySmall}"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="NoWrap"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource StatusWarningBrush}" />
+                                </Grid>
+                            </Grid>
+
+                            <TextBlock x:Name="LimitStatusText"
+                                       Visibility="Collapsed"
+                                       Margin="0,6,0,0"
+                                       FontSize="{StaticResource FontSizeBodySmall}"
+                                       FontWeight="Bold"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource StatusOkBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Правая колонка: быстрая и запланированные блокировки -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Быстрая блокировка -->
+                    <Border Grid.Row="0"
+                            Style="{StaticResource CardBorderStyle}"
+                            Padding="{StaticResource PaddingCardDense}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource QuickBlockTitle}" Style="{StaticResource SectionTitleStyle}" />
+
+                            <!-- Пресеты не запускают блокировку: они только подсвечивают чип и подставляют длительность -->
+                            <UniformGrid Columns="4" Height="28" Margin="0,8,0,0">
+                                <RadioButton x:Name="QuickPreset30Button"
+                                             GroupName="QuickBlockPreset"
+                                             Tag="30"
+                                             Content="{DynamicResource QuickBlockPreset30}"
+                                             Style="{StaticResource PresetChipStyle}"
+                                             Margin="0,0,5,0"
+                                             Checked="QuickPreset_Click" />
+                                <RadioButton x:Name="QuickPreset60Button"
+                                             GroupName="QuickBlockPreset"
+                                             Tag="60"
+                                             Content="{DynamicResource QuickBlockPreset60}"
+                                             Style="{StaticResource PresetChipStyle}"
+                                             Margin="0,0,5,0"
+                                             Checked="QuickPreset_Click" />
+                                <RadioButton x:Name="QuickPreset120Button"
+                                             GroupName="QuickBlockPreset"
+                                             Tag="120"
+                                             Content="{DynamicResource QuickBlockPreset120}"
+                                             Style="{StaticResource PresetChipStyle}"
+                                             Margin="0,0,5,0"
+                                             Checked="QuickPreset_Click" />
+                                <RadioButton x:Name="QuickPresetMorningButton"
+                                             GroupName="QuickBlockPreset"
+                                             Tag="morning"
+                                             Content="{DynamicResource QuickBlockPresetMorning}"
+                                             Style="{StaticResource PresetChipStyle}"
+                                             Checked="QuickPreset_Click" />
+                            </UniformGrid>
+
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="1.1*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Крупная кнопка запуска: по высоте равна двум строкам степперов -->
+                                <Button x:Name="InstantBlockButton"
+                                        Grid.Column="0"
+                                        Content="{DynamicResource QuickBlockRun}"
+                                        Style="{StaticResource QuickBlockButtonStyle}"
+                                        FontSize="{StaticResource FontSizeBodyMedium}"
+                                        Padding="6,4"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch"
+                                        Click="InstantBlock_Click">
+                                    <Button.ContentTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}"
+                                                       TextWrapping="Wrap"
+                                                       TextAlignment="Center" />
+                                        </DataTemplate>
+                                    </Button.ContentTemplate>
+                                </Button>
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <Border Height="28"
+                                            Background="{DynamicResource SurfaceInputBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="{StaticResource BorderThicknessDefault}"
+                                            CornerRadius="{StaticResource CornerRadiusControl}"
+                                            Padding="2,0"
+                                            PreviewMouseWheel="InstantHours_MouseWheel"
+                                            ToolTip="{DynamicResource QuickBlockHoursTooltip}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="InstantHoursDownButton" Grid.Column="0"
+                                                    Content="-"
+                                                    Style="{StaticResource QuickStepperButtonStyle}"
+                                                    Click="InstantHoursDown_Click" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock x:Name="InstantHoursText"
+                                                           Text="01"
+                                                           FontFamily="{StaticResource FontFamilyMono}"
+                                                           FontSize="{StaticResource FontSizeBodySmall}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="{DynamicResource QuickBlockHoursUnit}"
+                                                           Margin="3,0,0,0"
+                                                           FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Button x:Name="InstantHoursUpButton" Grid.Column="2"
+                                                    Content="+"
+                                                    Style="{StaticResource QuickStepperButtonStyle}"
+                                                    Click="InstantHoursUp_Click" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Height="28"
+                                            Margin="0,4,0,0"
+                                            Background="{DynamicResource SurfaceInputBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="{StaticResource BorderThicknessDefault}"
+                                            CornerRadius="{StaticResource CornerRadiusControl}"
+                                            Padding="2,0"
+                                            PreviewMouseWheel="InstantMinutes_MouseWheel"
+                                            ToolTip="{DynamicResource QuickBlockMinutesTooltip}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="InstantMinutesDownButton" Grid.Column="0"
+                                                    Content="-"
+                                                    Style="{StaticResource QuickStepperButtonStyle}"
+                                                    Click="InstantMinutesDown_Click" />
+                                            <StackPanel Grid.Column="1"
+                                                        Orientation="Horizontal"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock x:Name="InstantMinutesText"
+                                                           Text="00"
+                                                           FontFamily="{StaticResource FontFamilyMono}"
+                                                           FontSize="{StaticResource FontSizeBodySmall}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="{DynamicResource QuickBlockMinutesUnit}"
+                                                           Margin="3,0,0,0"
+                                                           FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Button x:Name="InstantMinutesUpButton" Grid.Column="2"
+                                                    Content="+"
+                                                    Style="{StaticResource QuickStepperButtonStyle}"
+                                                    Click="InstantMinutesUp_Click" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Расписание -->
+                    <Border Grid.Row="1"
+                            Style="{StaticResource CardBorderStyle}"
+                            Padding="{StaticResource PaddingCardDense}"
+                            Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Шапка: заголовок и единственная кнопка настройки расписания -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource ScheduleTitle}"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           VerticalAlignment="Center" />
+                                <Button Grid.Column="1"
+                                        Content="{DynamicResource ScheduleConfigure}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Height="28"
+                                        Padding="{StaticResource PaddingSubtle}"
+                                        FontSize="{StaticResource FontSizeCaption}"
+                                        Click="OpenScheduleModal_Click" />
+                            </Grid>
+
+                            <!-- Сводка активных регулярных правил: не более трех строк -->
+                            <StackPanel x:Name="ScheduleRulesPanel" Grid.Row="1" Margin="0,4,0,0" />
+
+                            <TextBlock x:Name="ScheduleRulesEmptyText"
+                                       Grid.Row="2"
+                                       Text="{DynamicResource ScheduleRulesEmpty}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Visibility="Collapsed" />
+
+                            <TextBlock x:Name="ScheduleRulesMoreText"
+                                       Grid.Row="2"
+                                       FontSize="{StaticResource FontSizeCaptionSmall}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Visibility="Collapsed" />
+
+                            <!-- Тонкий разделитель и оперативная сводка прижаты к низу карточки -->
+                            <Border Grid.Row="4"
+                                    Height="1"
+                                    Margin="0,6,0,0"
+                                    Background="{DynamicResource BorderSubtleBrush}" />
+
+                            <TextBlock x:Name="ScheduleNearestText"
+                                       Grid.Row="5"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       FontWeight="Normal"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+
+                            <TextBlock x:Name="ScheduleQueuedText"
+                                       Grid.Row="6"
+                                       FontSize="{StaticResource FontSizeCaptionSmall}"
+                                       FontWeight="Normal"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Футер: «Настройки», метаданные dev-сборки и dev-панель на одной линии -->
+            <Grid Grid.Row="2" Margin="14,6,14,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="SettingsButton"
+                        Content="{DynamicResource SettingsButton}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Height="34"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Click="OpenSettings_Click" />
+
+                <!-- Приставка (dev, версия): видна только в dev-режиме, стиль как у dev-панели -->
+                <Border Grid.Column="1"
+                        Style="{StaticResource DevMetaChipStyle}"
+                        Margin="10,0,0,0">
+                    <TextBlock x:Name="AppTitleDevText"
+                               Text=""
+                               Margin="0,0,0,0"
+                               FontFamily="{StaticResource FontFamilyMono}"
+                               FontSize="{StaticResource FontSizeCaptionSmall}"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed" />
+                </Border>
+
+                <!-- Dev-панель: видна только в dev-режиме, в обычной сборке строго Collapsed -->
+                <StackPanel x:Name="DevToolbarPanel"
+                            Grid.Column="2"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="12,0,0,0"
+                            Visibility="Collapsed">
+                    <Border Style="{StaticResource SegmentedGroupStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="DevModeActiveOption"
+                                         Content="active"
+                                         GroupName="DevRunMode"
+                                         Style="{StaticResource DevModeOptionStyle}"
+                                         Checked="DevModeOption_Checked" />
+                            <RadioButton x:Name="DevModePassiveOption"
+                                         Content="passive"
+                                         GroupName="DevRunMode"
+                                         Margin="2,0,0,0"
+                                         Style="{StaticResource DevModeOptionStyle}"
+                                         Checked="DevModeOption_Checked" />
+                        </StackPanel>
+                    </Border>
+
+                    <ToggleButton x:Name="DevSimGameButton"
+                                  Content="sim_g"
+                                  Margin="10,0,0,0"
+                                  Style="{StaticResource DevToolbarToggleStyle}"
+                                  Checked="DevSimGame_Checked"
+                                  Unchecked="DevSimGame_Unchecked" />
+                    <Button x:Name="DevBurnSegmentButton"
+                            Content="brn_pb"
+                            Margin="6,0,0,0"
+                            Style="{StaticResource DevToolbarButtonStyle}"
+                            Click="DevBurnSegment_Click" />
+                    <Button x:Name="DevUnlockButton"
+                            Content="unk"
+                            Margin="6,0,0,0"
+                            Style="{StaticResource DevToolbarButtonStyle}"
+                            Click="DevUnlock_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Оверлей: блокировка на дату -->
+            <Grid x:Name="CustomBlockOverlay" Grid.RowSpan="3" Panel.ZIndex="10" Visibility="Collapsed">
+                <Border Background="{DynamicResource SurfaceOverlayBrush}" CornerRadius="{StaticResource WindowCornerRadius}"
+                        MouseLeftButtonDown="CustomBlockOverlayBackground_Click" />
+                <Border Style="{StaticResource ModalBorderStyle}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="760"
+                        Height="470">
+                    <Grid Margin="{StaticResource PaddingModal}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="{DynamicResource CustomBlockTitle}"
+                                   Style="{StaticResource ModalTitleTextStyle}" />
+
+                        <Grid Grid.Row="1" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Слева: календарь -->
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{DynamicResource CustomBlockDateLabel}" Style="{StaticResource SectionTitleStyle}" />
+                                <Calendar x:Name="CustomBlockCalendar"
+                                          Style="{StaticResource CalendarStyle}"
+                                          Margin="0,8,0,0"
+                                          HorizontalAlignment="Left"
+                                          SelectionMode="SingleRange"
+                                          SelectedDatesChanged="CustomBlockCalendar_SelectedDatesChanged" />
+                            </StackPanel>
+
+                            <!-- Справа: параметры интервала и детали -->
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{DynamicResource CustomBlockDetails}" Style="{StaticResource SectionTitleStyle}" />
+
+                                <!-- Быстрые шаблоны интервала: активный подсвечен, ручная правка снимает подсветку -->
+                                <UniformGrid Columns="3" Height="28" Margin="0,8,0,0">
+                                    <RadioButton x:Name="CustomPresetNight"
+                                                 GroupName="CustomBlockPreset"
+                                                 Tag="night"
+                                                 Content="{DynamicResource CustomBlockPresetNight}"
+                                                 Style="{StaticResource PresetChipStyle}"
+                                                 Margin="0,0,5,0"
+                                                 Checked="CustomBlockPreset_Checked" />
+                                    <RadioButton x:Name="CustomPresetAllDay"
+                                                 GroupName="CustomBlockPreset"
+                                                 Tag="allday"
+                                                 Content="{DynamicResource CustomBlockPresetAllDay}"
+                                                 Style="{StaticResource PresetChipStyle}"
+                                                 Margin="0,0,5,0"
+                                                 Checked="CustomBlockPreset_Checked" />
+                                    <RadioButton x:Name="CustomPresetEvening"
+                                                 GroupName="CustomBlockPreset"
+                                                 Tag="evening"
+                                                 Content="{DynamicResource CustomBlockPresetEvening}"
+                                                 Style="{StaticResource PresetChipStyle}"
+                                                 Checked="CustomBlockPreset_Checked" />
+                                </UniformGrid>
+
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            Style="{StaticResource InsetBlockStyle}"
+                                            PreviewMouseWheel="StartBlock_MouseWheel">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource CustomBlockStartTime}" Style="{StaticResource SectionTitleStyle}" />
+                                            <Grid Margin="0,4,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button Content="-"
+                                                        Style="{StaticResource QuickStepperButtonStyle}"
+                                                        Click="StartTimeDown_Click" />
+                                                <TextBlock x:Name="StartTimeText"
+                                                           Grid.Column="1"
+                                                           Text="22:00"
+                                                           FontFamily="{StaticResource FontFamilyMono}"
+                                                           FontSize="{StaticResource FontSizeHeadingLarge}"
+                                                           FontWeight="SemiBold"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <Button Grid.Column="2"
+                                                        Content="+"
+                                                        Style="{StaticResource QuickStepperButtonStyle}"
+                                                        Click="StartTimeUp_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Grid.Column="2"
+                                            Style="{StaticResource InsetBlockStyle}"
+                                            PreviewMouseWheel="EndBlock_MouseWheel">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource CustomBlockEndTime}" Style="{StaticResource SectionTitleStyle}" />
+                                            <Grid Margin="0,4,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button Content="-"
+                                                        Style="{StaticResource QuickStepperButtonStyle}"
+                                                        Click="EndTimeDown_Click" />
+                                                <StackPanel Grid.Column="1"
+                                                            Orientation="Horizontal"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center">
+                                                    <TextBlock x:Name="EndTimeText"
+                                                               Text="07:00"
+                                                               FontFamily="{StaticResource FontFamilyMono}"
+                                                               FontSize="{StaticResource FontSizeHeadingLarge}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <Border x:Name="CustomBlockNextDayBadge"
+                                                            Background="{DynamicResource AccentSubtleBrush}"
+                                                            CornerRadius="{StaticResource CornerRadiusBadge}"
+                                                            Padding="{StaticResource PaddingBadge}"
+                                                            Margin="6,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                        <TextBlock Text="{DynamicResource TimeNextDayBadge}"
+                                                                   FontSize="{StaticResource FontSizeCaptionSmall}"
+                                                                   FontWeight="Bold"
+                                                                   Foreground="{DynamicResource AccentPrimaryBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <Button Grid.Column="2"
+                                                        Content="+"
+                                                        Style="{StaticResource QuickStepperButtonStyle}"
+                                                        Click="EndTimeUp_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="InfoStartText"
+                                           FontSize="{StaticResource FontSizeBodyMedium}"
+                                           Margin="0,12,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="InfoEndText"
+                                           FontSize="{StaticResource FontSizeBodyMedium}"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="InfoDurationText"
+                                           FontSize="{StaticResource FontSizeBodyMedium}"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                                <TextBlock x:Name="CancelDeadlineText"
+                                           FontSize="{StaticResource FontSizeCaption}"
+                                           Margin="0,12,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                                <TextBlock x:Name="CancelWarningText"
+                                           Text="{DynamicResource CustomBlockCancelWarning}"
+                                           FontSize="{StaticResource FontSizeCaption}"
+                                           FontWeight="Normal"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource StatusWarningBrush}"
+                                           Visibility="Collapsed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Grid.Row="2"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    Margin="0,14,0,0">
+                            <Button Content="{DynamicResource CommonCancel}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="34"
+                                    Padding="{StaticResource PaddingControlCompact}"
+                                    FontSize="{StaticResource FontSizeCaption}"
+                                    VerticalAlignment="Bottom"
+                                    Click="CustomBlockCancel_Click" />
+                            <Button Content="{DynamicResource CommonApply}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Height="34"
+                                    Padding="{StaticResource PaddingControlCompact}"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Bottom"
+                                    Click="CustomBlockApply_Click" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Оверлей: подтверждение любой блокировки -->
+            <Grid x:Name="ConfirmOverlay" Grid.RowSpan="3" Panel.ZIndex="14" Visibility="Collapsed">
+                <Border Background="{DynamicResource SurfaceOverlayBrush}" CornerRadius="{StaticResource WindowCornerRadius}"
+                        MouseLeftButtonDown="ConfirmOverlayBackground_Click" />
+                <Border Style="{StaticResource ModalBorderStyle}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="570">
+                    <StackPanel>
+                        <TextBlock x:Name="ConfirmTitleText"
+                                   Text="{DynamicResource ConfirmBlockTitle}"
+                                   Style="{StaticResource ModalTitleTextStyle}"
+                                   TextWrapping="Wrap" />
+
+                        <Border Background="{DynamicResource SurfaceInputBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="{StaticResource BorderThicknessDefault}"
+                                CornerRadius="{StaticResource CornerRadiusContainer}"
+                                Padding="{StaticResource PaddingPanel}"
+                                Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="ConfirmTypeText"
+                                           FontSize="{StaticResource FontSizeBodyLarge}"
+                                           FontWeight="Bold"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="ConfirmStartText"
+                                           FontSize="{StaticResource FontSizeBody}"
+                                           Margin="0,8,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock x:Name="ConfirmEndText"
+                                           FontSize="{StaticResource FontSizeBody}"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock x:Name="ConfirmDurationText"
+                                           FontSize="{StaticResource FontSizeBody}"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="ConfirmRuleText"
+                                   Style="{StaticResource MutedTextStyle}"
+                                   Margin="0,12,0,0" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                            <Button Content="{DynamicResource CommonCancel}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                            Height="34"
+                                    Click="ConfirmCancel_Click" />
+                            <Button x:Name="ConfirmOkButton"
+                                    Content="{DynamicResource ConfirmOk}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                            Height="34"
+                                    Margin="10,0,0,0"
+                                    Click="ConfirmOk_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Оверлей: расписание и блокировки -->
+            <controls:ScheduleModalOverlay x:Name="ScheduleModalControl"
+                                         Grid.RowSpan="3"
+                                         Panel.ZIndex="12" />
+
+            <!-- Оверлей: настройки -->
+            <Grid x:Name="SettingsOverlay" Grid.RowSpan="3" Panel.ZIndex="16" Visibility="Collapsed">
+                <Border Background="{DynamicResource SurfaceOverlayBrush}" CornerRadius="{StaticResource WindowCornerRadius}"
+                        MouseLeftButtonDown="SettingsOverlayBackground_Click" />
+                <Border Style="{StaticResource ModalBorderStyle}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="790"
+                        Height="440"
+                        Padding="14,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Text="{DynamicResource SettingsTitle}"
+                                       Style="{StaticResource ModalTitleTextStyle}"
+                                       VerticalAlignment="Center" />
+
+                            <!-- Выбор языка: текущий код справа, альтернативы выдвигаются влево -->
+                            <sharedControls:LanguagePillControl x:Name="LanguagePill"
+                                                                Grid.Column="1"
+                                                                VerticalAlignment="Center"
+                                                                Margin="12,0,0,0"
+                                                                ToolTip="{DynamicResource SettingsLanguageTooltip}"
+                                                                LanguageSelected="LanguagePill_LanguageSelected" />
+                        </Grid>
+
+                        <Grid Grid.Row="1" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border x:Name="SettingsTabsHost"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource SurfaceInputBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="{StaticResource BorderThicknessDefault}"
+                                    CornerRadius="{StaticResource CornerRadiusGroup}"
+                                    Padding="{StaticResource PaddingMenu}">
+                                <Grid x:Name="SettingsTabStrip" SizeChanged="SettingsTabStrip_SizeChanged">
+                                    <!-- Скользящая плашка активной вкладки: единый индикатор вместо фона кнопок -->
+                                    <Border x:Name="SettingsTabIndicator"
+                                            Width="0"
+                                            HorizontalAlignment="Left"
+                                            Background="{DynamicResource ControlHoverBrush}"
+                                            BorderBrush="{DynamicResource BorderStrongBrush}"
+                                            BorderThickness="{StaticResource BorderThicknessDefault}"
+                                            CornerRadius="{StaticResource CornerRadiusControl}"
+                                            IsHitTestVisible="False">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="SettingsTabIndicatorTransform" />
+                                        </Border.RenderTransform>
+                                    </Border>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="SettingsTabNotifications"
+                                                     Content="{DynamicResource SettingsTabNotifications}"
+                                                     GroupName="SettingsTabs"
+                                                     Style="{StaticResource TabButtonStyle}"
+                                                     Checked="SettingsTab_Checked" />
+                                        <RadioButton x:Name="SettingsTabFolders"
+                                                     Content="{DynamicResource SettingsTabFolders}"
+                                                     GroupName="SettingsTabs"
+                                                     Style="{StaticResource TabButtonStyle}"
+                                                     Margin="4,0,0,0"
+                                                     Checked="SettingsTab_Checked" />
+                                        <RadioButton x:Name="SettingsTabUnlock"
+                                                     Content="{DynamicResource SettingsTabUnlock}"
+                                                     GroupName="SettingsTabs"
+                                                     Style="{StaticResource TabButtonStyle}"
+                                                     Margin="4,0,0,0"
+                                                     Checked="SettingsTab_Checked" />
+                                        <RadioButton x:Name="SettingsTabUpdates"
+                                                     Content="{DynamicResource SettingsTabUpdates}"
+                                                     GroupName="SettingsTabs"
+                                                     Style="{StaticResource TabButtonStyle}"
+                                                     Margin="4,0,0,0"
+                                                     Checked="SettingsTab_Checked" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Громкость оповещений: компактная карточка на одной линии с вкладками, видна только на вкладке «Уведомления» -->
+                            <Border x:Name="VolumePanel"
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Stretch"
+                                    Margin="16,0,0,0"
+                                    Background="{DynamicResource SurfaceInputBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="{StaticResource BorderThicknessDefault}"
+                                    CornerRadius="{StaticResource CornerRadiusGroup}"
+                                    Padding="8,2"
+                                    PreviewMouseWheel="PrimaryVolume_MouseWheel"
+                                    ToolTip="{DynamicResource SettingsVolumeTooltip}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock x:Name="VolumeLabelText"
+                                               Grid.Row="0"
+                                               Text="{DynamicResource SettingsVolumeLabel}"
+                                               FontFamily="{StaticResource FontFamilyGuard}"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+
+                                    <Grid Grid.Row="1" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0"
+                                                Content="-"
+                                                Style="{StaticResource QuickStepperButtonStyle}"
+                                                VerticalAlignment="Center"
+                                                Click="PrimaryVolumeDown_Click" />
+                                        <TextBlock x:Name="PrimaryVolumeText"
+                                                   Grid.Column="1"
+                                                   Text="25%"
+                                                   FontFamily="{StaticResource FontFamilyMono}"
+                                                   FontSize="{StaticResource FontSizeSubheading}"
+                                                   FontWeight="SemiBold"
+                                                   MinWidth="52"
+                                                   TextAlignment="Center"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <Button Grid.Column="2"
+                                                Content="+"
+                                                Style="{StaticResource QuickStepperButtonStyle}"
+                                                VerticalAlignment="Center"
+                                                Click="PrimaryVolumeUp_Click" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Контент вкладок: обрезается по границам, чтобы слайд карусели не выходил за модалку -->
+                        <Grid x:Name="SettingsTabContentHost"
+                              Grid.Row="2"
+                              Margin="0,10,0,0"
+                              ClipToBounds="True">
+                            <!-- Вкладка «Уведомления»: устройства вывода и тестовые оповещения -->
+                            <ScrollViewer x:Name="SettingsNotificationsPanel"
+                                          Visibility="Collapsed"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource SettingsPrimaryDevice}" Style="{StaticResource SectionTitleStyle}" />
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="PrimaryDeviceCombo"
+                                              Style="{StaticResource ComboBoxStyle}"
+                                              DisplayMemberPath="Name"
+                                              Height="34"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="PrimaryDevice_SelectionChanged" />
+                                                                    <!-- Скрытая кнопка резервирует пустое место под бывший переключатель «Голос и звук» -->
+                                                                    <RadioButton x:Name="PrimaryModeVoice"
+                                                                                 Grid.Column="1"
+                                                                                 Content="{DynamicResource SettingsModeVoiceSound}"
+                                                                                 GroupName="PrimaryAlertMode"
+                                                                                 Tag="{x:Static shared:AudioAlertMode.VoiceAndSound}"
+                                                                                 Style="{StaticResource TabButtonStyle}"
+                                                                                 Height="30"
+                                                                                 Padding="{StaticResource PaddingSegment}"
+                                                                                 Margin="12,0,0,0"
+                                                                                 VerticalAlignment="Center"
+                                                                                 Visibility="Hidden"
+                                                                                 IsEnabled="False"
+                                                                                 IsHitTestVisible="False"
+                                                                                 Checked="PrimaryAlertMode_Checked" />
+                                                                    <Border Grid.Column="2"
+                                            Style="{StaticResource SegmentedGroupStyle}"
+                                            Height="34"
+                                                                            Margin="0">
+                                        <Grid x:Name="PrimaryModeStrip" SizeChanged="AlertModeStrip_SizeChanged">
+                                            <!-- Скользящий ползунок режима: та же плашка, что у вкладок настроек -->
+                                            <Border x:Name="PrimaryModeThumb"
+                                                    Width="0"
+                                                    HorizontalAlignment="Left"
+                                                    Background="{DynamicResource ControlHoverBrush}"
+                                                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                                                    BorderThickness="{StaticResource BorderThicknessDefault}"
+                                                    CornerRadius="{StaticResource CornerRadiusControl}"
+                                                    IsHitTestVisible="False">
+                                                <Border.RenderTransform>
+                                                    <TranslateTransform x:Name="PrimaryModeThumbShift" />
+                                                </Border.RenderTransform>
+                                            </Border>
+
+                                                                            <UniformGrid Rows="1" Columns="2">
+                                                <RadioButton x:Name="PrimaryModeSound"
+                                                             Content="{DynamicResource SettingsModeSound}"
+                                                             GroupName="PrimaryAlertMode"
+                                                             Tag="{x:Static shared:AudioAlertMode.SoundOnly}"
+                                                             Style="{StaticResource TabButtonStyle}"
+                                                             Height="30"
+                                                             Padding="{StaticResource PaddingSegment}"
+                                                                                             Margin="0"
+                                                                                             HorizontalAlignment="Stretch"
+                                                                                             HorizontalContentAlignment="Center"
+                                                                                             VerticalContentAlignment="Center"
+                                                             Checked="PrimaryAlertMode_Checked" />
+                                                <RadioButton x:Name="PrimaryModeNone"
+                                                             Content="{DynamicResource SettingsModeNone}"
+                                                             GroupName="PrimaryAlertMode"
+                                                             Tag="{x:Static shared:AudioAlertMode.None}"
+                                                             Style="{StaticResource TabButtonStyle}"
+                                                             Height="30"
+                                                             Padding="{StaticResource PaddingSegment}"
+                                                                                             Margin="0"
+                                                                                             HorizontalAlignment="Stretch"
+                                                                                             HorizontalContentAlignment="Center"
+                                                                                             VerticalContentAlignment="Center"
+                                                             Checked="PrimaryAlertMode_Checked" />
+                                                                            </UniformGrid>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock Text="{DynamicResource SettingsSecondaryDevice}"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           Margin="0,10,0,0" />
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="SecondaryDeviceCombo"
+                                              Style="{StaticResource ComboBoxStyle}"
+                                              DisplayMemberPath="Name"
+                                              Height="34"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="SecondaryDevice_SelectionChanged" />
+                                                                    <!-- Скрытая кнопка резервирует пустое место под бывший переключатель «Голос и звук» -->
+                                                                    <RadioButton x:Name="SecondaryModeVoice"
+                                                                                 Grid.Column="1"
+                                                                                 Content="{DynamicResource SettingsModeVoiceSound}"
+                                                                                 GroupName="SecondaryAlertMode"
+                                                                                 Tag="{x:Static shared:AudioAlertMode.VoiceAndSound}"
+                                                                                 Style="{StaticResource TabButtonStyle}"
+                                                                                 Height="30"
+                                                                                 Padding="{StaticResource PaddingSegment}"
+                                                                                 Margin="12,0,0,0"
+                                                                                 VerticalAlignment="Center"
+                                                                                 Visibility="Hidden"
+                                                                                 IsEnabled="False"
+                                                                                 IsHitTestVisible="False"
+                                                                                 Checked="SecondaryAlertMode_Checked" />
+                                                                    <Border Grid.Column="2"
+                                            Style="{StaticResource SegmentedGroupStyle}"
+                                            Height="34"
+                                                                            Margin="0">
+                                        <Grid x:Name="SecondaryModeStrip" SizeChanged="AlertModeStrip_SizeChanged">
+                                            <Border x:Name="SecondaryModeThumb"
+                                                    Width="0"
+                                                    HorizontalAlignment="Left"
+                                                    Background="{DynamicResource ControlHoverBrush}"
+                                                    BorderBrush="{DynamicResource BorderStrongBrush}"
+                                                    BorderThickness="{StaticResource BorderThicknessDefault}"
+                                                    CornerRadius="{StaticResource CornerRadiusControl}"
+                                                    IsHitTestVisible="False">
+                                                <Border.RenderTransform>
+                                                    <TranslateTransform x:Name="SecondaryModeThumbShift" />
+                                                </Border.RenderTransform>
+                                            </Border>
+
+                                                                            <UniformGrid Rows="1" Columns="2">
+                                                <RadioButton x:Name="SecondaryModeSound"
+                                                             Content="{DynamicResource SettingsModeSound}"
+                                                             GroupName="SecondaryAlertMode"
+                                                             Tag="{x:Static shared:AudioAlertMode.SoundOnly}"
+                                                             Style="{StaticResource TabButtonStyle}"
+                                                             Height="30"
+                                                             Padding="{StaticResource PaddingSegment}"
+                                                                                             Margin="0"
+                                                                                             HorizontalAlignment="Stretch"
+                                                                                             HorizontalContentAlignment="Center"
+                                                                                             VerticalContentAlignment="Center"
+                                                             Checked="SecondaryAlertMode_Checked" />
+                                                <RadioButton x:Name="SecondaryModeNone"
+                                                             Content="{DynamicResource SettingsModeNone}"
+                                                             GroupName="SecondaryAlertMode"
+                                                             Tag="{x:Static shared:AudioAlertMode.None}"
+                                                             Style="{StaticResource TabButtonStyle}"
+                                                             Height="30"
+                                                             Padding="{StaticResource PaddingSegment}"
+                                                                                             Margin="0"
+                                                                                             HorizontalAlignment="Stretch"
+                                                                                             HorizontalContentAlignment="Center"
+                                                                                             VerticalContentAlignment="Center"
+                                                             Checked="SecondaryAlertMode_Checked" />
+                                                                            </UniformGrid>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+
+                                    <TextBlock Text="{DynamicResource SettingsTestTitle}"
+                                               Style="{StaticResource SectionTitleStyle}"
+                                               Margin="0,10,0,0" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button Content="{DynamicResource SettingsTestStart}"
+                                                Tag="{x:Static shared:AlertKinds.GameStarted}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTest60}"
+                                                Tag="{x:Static shared:AlertKinds.Warn60}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTest15}"
+                                                Tag="{x:Static shared:AlertKinds.Warn15}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTest5}"
+                                                Tag="{x:Static shared:AlertKinds.Warn5}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTest1}"
+                                                Tag="{x:Static shared:AlertKinds.Warn1Min}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTest0}"
+                                                Tag="{x:Static shared:AlertKinds.LimitReached}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                        <Button Content="{DynamicResource SettingsTestBlock}"
+                                                Tag="{x:Static shared:AlertKinds.PeriodBlocked}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Margin="0,0,8,8"
+                                                Click="TestAlert_Click" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{DynamicResource SettingsTestHint}"
+                                               Style="{StaticResource MutedTextStyle}"
+                                               FontSize="{StaticResource FontSizeSection}"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Вкладка «Папки игр» -->
+                            <Grid x:Name="SettingsFoldersPanel" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Вшитые пути не показываем списком - только компактная плашка -->
+                                <TextBlock Grid.Row="0"
+                                           Text="{DynamicResource SettingsFoldersBuiltin}"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+
+                                <TextBlock Grid.Row="1"
+                                           Text="{DynamicResource SettingsFoldersCustom}"
+                                           Style="{StaticResource SectionTitleStyle}"
+                                           Margin="0,10,0,0" />
+
+                                <ScrollViewer Grid.Row="2"
+                                              Margin="0,6,0,0"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <TextBlock x:Name="NoCustomFoldersText"
+                                                   Text="{DynamicResource SettingsFoldersEmpty}"
+                                                   Style="{StaticResource MutedTextStyle}" />
+                                        <ItemsControl x:Name="CustomFoldersList">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource SurfaceInputBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="{StaticResource BorderThicknessDefault}"
+                                                            CornerRadius="{StaticResource CornerRadiusControl}"
+                                                            Padding="{StaticResource PaddingCardDense}"
+                                                            Margin="0,0,0,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding FolderPath}"
+                                                                           FontSize="{StaticResource FontSizeBodySmall}"
+                                                                           TextWrapping="Wrap"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding StatusText}"
+                                                                           FontSize="{StaticResource FontSizeCaption}"
+                                                                           Margin="0,2,0,0"
+                                                                           TextWrapping="Wrap"
+                                                                           Foreground="{DynamicResource StatusWarningBrush}" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1"
+                                                                    Content="{DynamicResource SettingsFolderRemove}"
+                                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="10,0,0,0"
+                                                                    IsEnabled="{Binding CanRemove}"
+                                                                    Click="RemoveFolder_Click" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                            <StackPanel x:Name="SettingsUnlockPanel" Visibility="Collapsed">
+                                <TextBlock Text="{DynamicResource SettingsMaintenanceTitle}" Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock Text="{DynamicResource SettingsMaintenanceHint}"
+                                           Style="{StaticResource MutedTextStyle}"
+                                           Margin="0,6,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button x:Name="RequestMaintenanceButton"
+                                            Content="{DynamicResource SettingsMaintenanceRequest}"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="34"
+                                            Click="RequestMaintenance_Click" />
+                                    <Button x:Name="CancelMaintenanceButton"
+                                            Content="{DynamicResource SettingsMaintenanceCancel}"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                    Height="34"
+                                            Margin="10,0,0,0"
+                                            Visibility="Collapsed"
+                                            Click="CancelMaintenance_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="MaintenanceCountdownText"
+                                           VerticalAlignment="Center"
+                                           Margin="0,8,0,0"
+                                           FontSize="{StaticResource FontSizeBodySmall}"
+                                           FontWeight="Bold"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource StatusWarningBrush}"
+                                           Visibility="Collapsed" />
+
+                                <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,10,0,10" />
+
+                                <TextBlock Text="{DynamicResource SettingsEmergencyTitle}"
+                                           Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock Text="{DynamicResource SettingsEmergencyHint}"
+                                           Style="{StaticResource MutedTextStyle}"
+                                           Margin="0,6,0,0" />
+                                <Button x:Name="EmergencyUnlockButton"
+                                        Content="{DynamicResource SettingsEmergencyButton}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                Height="34"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,10,0,0"
+                                        Click="OpenEmergencyCaptcha_Click" />
+                            </StackPanel>
+
+                            <!-- Вкладка «Обновления» -->
+                            <StackPanel x:Name="SettingsUpdatesPanel" Visibility="Collapsed">
+                                <TextBlock Text="{DynamicResource SettingsUpdatesTitle}" Style="{StaticResource SectionTitleStyle}" />
+                                <Border Style="{StaticResource InsetBlockStyle}"
+                                        Margin="0,8,0,0"
+                                        Padding="{StaticResource PaddingPanel}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="AppVersionText"
+                                                   Text=""
+                                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{DynamicResource SettingsUpdatesHint}"
+                                                   Style="{StaticResource MutedTextStyle}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,6,0,0" />
+                                        <TextBlock Margin="0,10,0,0"
+                                                   FontSize="{StaticResource FontSizeBodySmall}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   TextWrapping="Wrap"><Run Text="{DynamicResource SettingsFeedbackText}" /><Run Text=" " /><Hyperlink Click="FeedbackLink_Click" Foreground="{DynamicResource AccentPrimaryBrush}" TextDecorations="{x:Null}"><Run Text="{DynamicResource SettingsFeedbackLink}" /></Hyperlink></TextBlock>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Единый футер модалки: слева действие вкладки, справа «Закрыть» на одной линии. -->
+                        <Grid Grid.Row="3" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="CheckSoundButton"
+                                    Content="{DynamicResource SettingsCheckSound}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                            Height="34"
+                                    Visibility="Collapsed"
+                                    Click="CheckSound_Click" />
+                            <Button x:Name="AddFolderButton"
+                                    Content="{DynamicResource SettingsAddFolder}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                            Height="34"
+                                    Visibility="Collapsed"
+                                    Click="AddFolder_Click" />
+
+                            <TextBlock x:Name="SoundCheckResultText"
+                                       Grid.Column="1"
+                                       Style="{StaticResource MutedTextStyle}"
+                                       FontSize="{StaticResource FontSizeSection}"
+                                       Margin="12,0,12,0"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Text="{DynamicResource SettingsSoundUnchecked}" />
+                            <TextBlock x:Name="FoldersStatusText"
+                                       Grid.Column="1"
+                                       Style="{StaticResource MutedTextStyle}"
+                                       FontSize="{StaticResource FontSizeSection}"
+                                       Margin="12,0,12,0"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Text="{DynamicResource SettingsFolderRemovalHint}" />
+
+                            <Button Grid.Column="2"
+                                    Content="{DynamicResource CommonClose}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                            Height="34"
+                                    MinWidth="90"
+                                    Click="SettingsClose_Click" />
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Оверлей: экстренная разблокировка по капче -->
+            <Grid x:Name="EmergencyCaptchaOverlay" Grid.RowSpan="3" Panel.ZIndex="20" Visibility="Collapsed">
+                <Border Background="{DynamicResource SurfaceOverlayBrush}" CornerRadius="{StaticResource WindowCornerRadius}" />
+                <Border Style="{StaticResource ModalBorderStyle}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="700"
+                        Height="520">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="{DynamicResource CaptchaTitle}"
+                                   Style="{StaticResource ModalTitleTextStyle}" />
+
+                        <TextBlock Grid.Row="1"
+                                   Margin="0,8,0,0"
+                                   FontSize="{StaticResource FontSizeBodySmall}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Text="{DynamicResource CaptchaInstructions}" />
+
+                        <Image x:Name="CaptchaImage"
+                               Grid.Row="2"
+                               Width="640"
+                               Height="200"
+                               Margin="0,10,0,0"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Stretch="Fill"
+                               AutomationProperties.Name="CaptchaImage" />
+
+                        <TextBox x:Name="CaptchaAnswerBox"
+                                 Grid.Row="3"
+                                 Height="62"
+                                 Margin="0,10,0,0"
+                                 Background="{DynamicResource SurfaceInputBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                 BorderThickness="{StaticResource BorderThicknessDefault}"
+                                 CaretBrush="{DynamicResource AccentPrimaryBrush}"
+                                 SelectionBrush="{DynamicResource AccentPrimaryBrush}"
+                                 FontFamily="{StaticResource FontFamilyMono}"
+                                 FontSize="{StaticResource FontSizeBody}"
+                                 Padding="{StaticResource PaddingTextInput}"
+                                 AcceptsReturn="False"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 ContextMenu="{x:Null}"
+                                 AllowDrop="False"
+                                 SpellCheck.IsEnabled="False"
+                                 TextChanged="CaptchaAnswerBox_TextChanged"
+                                 PreviewKeyDown="CaptchaAnswerBox_PreviewKeyDown" />
+
+                        <TextBlock x:Name="CaptchaProgressText"
+                                   Grid.Row="4"
+                                   Margin="0,6,0,0"
+                                   FontSize="{StaticResource FontSizeSection}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                        <TextBlock x:Name="CaptchaStatusText"
+                                   Grid.Row="5"
+                                   Margin="0,4,0,0"
+                                   MinHeight="18"
+                                   FontSize="{StaticResource FontSizeSection}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                        <Grid Grid.Row="6" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                <Button x:Name="CaptchaNewPhraseButton"
+                                        Content="{DynamicResource CaptchaNewPhrase}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                Height="34"
+                                        Click="CaptchaNewPhrase_Click" />
+                                <Button x:Name="CaptchaCancelButton"
+                                        Content="{DynamicResource CommonCancel}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                Height="34"
+                                        Margin="10,0,0,0"
+                                        Click="CaptchaCancel_Click" />
+                            </StackPanel>
+                            <Button x:Name="CaptchaConfirmButton"
+                                    Content="{DynamicResource CaptchaConfirm}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                            Height="34"
+                                    HorizontalAlignment="Right"
+                                    IsEnabled="False"
+                                    Click="CaptchaConfirm_Click" />
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
+
+
+
+
+

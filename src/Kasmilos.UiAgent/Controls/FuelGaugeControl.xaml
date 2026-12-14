@@ -1,0 +1,63 @@
+<UserControl x:Class="Kasmilos.UiAgent.Controls.FuelGaugeControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             MouseEnter="Control_MouseEnter"
+             MouseLeave="Control_MouseLeave">
+    <StackPanel>
+        <!-- Сегменты лежат прямо на фоне карточки; при наведении из-под них проявляется слой с деталями. -->
+        <Grid Height="46" Background="Transparent">
+            <Grid x:Name="HoverLayer" IsHitTestVisible="False">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="HoverSummaryText"
+                           Grid.Row="0"
+                           HorizontalAlignment="Left"
+                           VerticalAlignment="Top"
+                           Opacity="0"
+                           FontFamily="{StaticResource FontFamilyMono}"
+                           FontSize="{StaticResource FontSizeSection}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           Typography.NumeralAlignment="Tabular" />
+
+                <TextBlock x:Name="HoverDateText"
+                           Grid.Row="0"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Top"
+                           Opacity="0"
+                           Text="-"
+                           FontFamily="{StaticResource FontFamilyMono}"
+                           FontSize="{StaticResource FontSizeSection}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           Typography.NumeralAlignment="Tabular" />
+
+                <TextBlock x:Name="HoverRemainingText"
+                           Grid.Row="2"
+                           HorizontalAlignment="Left"
+                           VerticalAlignment="Bottom"
+                           Opacity="0"
+                           Text="-"
+                           FontFamily="{StaticResource FontFamilyMono}"
+                           FontSize="{StaticResource FontSizeDisplay}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           Typography.NumeralAlignment="Tabular" />
+            </Grid>
+
+            <Canvas x:Name="SegmentsCanvas"
+                    IsHitTestVisible="False"
+                    SizeChanged="SegmentsCanvas_SizeChanged" />
+        </Grid>
+
+        <!-- Градуированная линейка остается видимой всегда: риски привязаны к краям блока сегментов. -->
+        <Grid Height="27" Margin="0,4,0,0">
+            <Canvas x:Name="RulerCanvas" Height="27" SizeChanged="RulerCanvas_SizeChanged" />
+        </Grid>
+    </StackPanel>
+</UserControl>

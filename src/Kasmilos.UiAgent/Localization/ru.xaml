@@ -1,0 +1,327 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- ===== Шапка окна ===== -->
+    <sys:String x:Key="HeaderMinimizeTooltip">Свернуть</sys:String>
+    <sys:String x:Key="HeaderCloseTooltip">Скрыть в трей</sys:String>
+
+    <!-- ===== Статус ===== -->
+    <sys:String x:Key="StatusTitle">Статус</sys:String>
+
+    <!-- ===== Защита ===== -->
+    <sys:String x:Key="GuardShieldTitleActive">Защита активна</sys:String>
+    <sys:String x:Key="GuardShieldTitlePaused">Защита приостановлена</sys:String>
+    <sys:String x:Key="GuardCoreLabel">Ядро:</sys:String>
+    <sys:String x:Key="GuardCoreOn">вкл</sys:String>
+    <sys:String x:Key="GuardCoreOff">выкл</sys:String>
+    <sys:String x:Key="GuardNtpLabel">Синхронизация:</sys:String>
+    <sys:String x:Key="GuardNtpOnline">онлайн</sys:String>
+    <sys:String x:Key="GuardNtpOffline">оффлайн</sys:String>
+    <sys:String x:Key="GuardStartButton">Запустить</sys:String>
+    <sys:String x:Key="GuardStarting">Запуск…</sys:String>
+    <sys:String x:Key="GuardStartConfirm">Запустить защиту Kasmilos? Потребуются права администратора (UAC).</sys:String>
+    <sys:String x:Key="GuardStartCaption">Запуск службы</sys:String>
+    <sys:String x:Key="GuardStartUac">Запуск службы… подтвердите запрос UAC.</sys:String>
+    <sys:String x:Key="GuardStartCancelled">Запуск отменен или служба не ответила. Защита выключена.</sys:String>
+    <sys:String x:Key="GuardStartWaiting">Служба запущена - ожидаем подключение…</sys:String>
+    <sys:String x:Key="GuardStartNoConnection">Служба запущена, но соединение не установлено. Повторите позже.</sys:String>
+
+    <!-- ===== Слот статуса ===== -->
+    <sys:String x:Key="StatusInGame">В игре: {0}</sys:String>
+    <sys:String x:Key="StatusPeriodBlocked">Период блокировки активен до {0}. Запуск и продолжение игр запрещены.</sys:String>
+    <sys:String x:Key="StatusDailyLimitExhausted">Игры заблокированы до {0} следующего дня.</sys:String>
+    <sys:String x:Key="StatusTodayLabel">Сегодня:</sys:String>
+    <sys:String x:Key="StatusTodayMore">+ ещё {0}</sys:String>
+    <sys:String x:Key="StatusTodayNoGames">Сегодня игр не было</sys:String>
+    <x:Static x:Key="StatusTodayOffline" Member="sys:String.Empty" />
+
+    <!-- ===== Суточный лимит ===== -->
+    <sys:String x:Key="LimitTitle">Суточный лимит</sys:String>
+    <sys:String x:Key="LimitApplyButton">Применить</sys:String>
+    <sys:String x:Key="LimitCurrentNone">Текущий лимит: -</sys:String>
+    <sys:String x:Key="LimitCurrent">Текущий лимит: {0}</sys:String>
+    <sys:String x:Key="LimitCurrentOffline">Текущий лимит: {0} (оффлайн)</sys:String>
+    <sys:String x:Key="LimitPendingScheduled">Запланировано: через {0}</sys:String>
+    <sys:String x:Key="LimitPendingCompact">({0} мин через {1})</sys:String>
+    <sys:String x:Key="LimitPendingApplying">Запланировано: {0} - применяется.</sys:String>
+    <sys:String x:Key="LimitRuleOffline">Служба остановлена - изменение применяется сразу.</sys:String>
+    <sys:String x:Key="LimitRuleDecrease">Снижение лимита применяется сразу.</sys:String>
+    <sys:String x:Key="LimitRuleIncrease">Увеличение лимита вступит в силу через {0} часов.</sys:String>
+    <sys:String x:Key="LimitAppliedPassive">Лимит изменен на {0} - применено сразу (passive).</sys:String>
+    <sys:String x:Key="LimitIncreasePassive">Увеличение лимита до {0} вступит в силу {1}.</sys:String>
+    <sys:String x:Key="LimitChangedPassive">Лимит изменен на {0} (passive).</sys:String>
+    <sys:String x:Key="LimitAppliedOffline">Лимит изменен на {0} - применено сразу (оффлайн).</sys:String>
+    <sys:String x:Key="LimitRequestSent">Запрос на {0} отправлен в CoreService.</sys:String>
+    <sys:String x:Key="ErrorNoServiceLimit">Нет связи с CoreService - лимит не изменен.</sys:String>
+
+    <!-- ===== Подтверждение ===== -->
+    <sys:String x:Key="ConfirmLimitTitle">Подтверждение изменения лимита</sys:String>
+    <sys:String x:Key="ConfirmLimitType">Изменение суточного лимита</sys:String>
+    <sys:String x:Key="ConfirmLimitCurrent">Текущий лимит: {0}</sys:String>
+    <sys:String x:Key="ConfirmLimitNew">Новый лимит: {0}</sys:String>
+    <sys:String x:Key="ConfirmBlockTitle">Подтверждение блокировки</sys:String>
+    <sys:String x:Key="ConfirmTypeInstant">Мгновенная блокировка</sys:String>
+    <sys:String x:Key="ConfirmTypeTomorrow">Блокировка на завтра</sys:String>
+    <sys:String x:Key="ConfirmTypeDate">Блокировка на дату</sys:String>
+    <sys:String x:Key="ConfirmStart">Начало: {0}</sys:String>
+    <sys:String x:Key="ConfirmEnd">Конец: {0}</sys:String>
+    <sys:String x:Key="ConfirmDuration">Длительность: {0}</sys:String>
+    <sys:String x:Key="ConfirmOfflineNote">В оффлайн-режиме служба остановлена - блокировку можно снять сразу.</sys:String>
+    <sys:String x:Key="ConfirmOk">Подтвердить</sys:String>
+
+    <!-- ===== Быстрая блокировка ===== -->
+    <sys:String x:Key="QuickBlockTitle">Быстрая блокировка</sys:String>
+    <sys:String x:Key="QuickBlockHoursTooltip">Длительность: часы</sys:String>
+    <sys:String x:Key="QuickBlockHoursLabel">Часы</sys:String>
+    <sys:String x:Key="QuickBlockMinutesTooltip">Длительность: минуты (шаг 5)</sys:String>
+    <sys:String x:Key="QuickBlockMinutesLabel">Минуты</sys:String>
+    <sys:String x:Key="QuickBlockNow">Заблокировать сейчас</sys:String>
+    <sys:String x:Key="QuickBlockPreset30">30м</sys:String>
+    <sys:String x:Key="QuickBlockPreset60">1ч</sys:String>
+    <sys:String x:Key="QuickBlockPreset120">2ч</sys:String>
+    <sys:String x:Key="QuickBlockPresetMorning">До утра</sys:String>
+    <sys:String x:Key="QuickBlockHoursUnit">ч</sys:String>
+    <sys:String x:Key="QuickBlockMinutesUnit">м</sys:String>
+    <sys:String x:Key="QuickBlockRun">Заблокировать</sys:String>
+    <sys:String x:Key="QuickBlockRunFor">Заблокировать на {0}</sys:String>
+    <sys:String x:Key="QuickBlockRunUntil">Заблокировать до {0}</sys:String>
+
+    <!-- ===== Расписание ===== -->
+    <sys:String x:Key="ScheduleTitle">Расписание</sys:String>
+    <sys:String x:Key="ScheduleConfigure">Настроить</sys:String>
+    <sys:String x:Key="ScheduleRulesEmpty">Регулярное расписание не задано</sys:String>
+    <sys:String x:Key="ScheduleMoreRules">+ ещё {0}</sys:String>
+    <sys:String x:Key="ScheduleLine">Ближайшая: {0}</sys:String>
+    <sys:String x:Key="ScheduleActiveUntil">Сейчас до {0}</sys:String>
+    <sys:String x:Key="ScheduleAtTime">{0} в {1}</sys:String>
+    <sys:String x:Key="ScheduleEta">{0} (через {1})</sys:String>
+    <sys:String x:Key="ScheduleOneOff">{0} · Разовая</sys:String>
+    <sys:String x:Key="ScheduleNone">нет</sys:String>
+    <sys:String x:Key="ScheduleQueued">Разовых в очереди: {0}</sys:String>
+
+    <!-- ===== Запланированные блокировки ===== -->
+    <sys:String x:Key="ScheduledTitle">Запланированные блокировки</sys:String>
+    <sys:String x:Key="ScheduledBlockTomorrow">Заблокировать завтра</sys:String>
+    <sys:String x:Key="ScheduledBlockDate">Блокировка на дату</sys:String>
+    <sys:String x:Key="ScheduledNearestTitle">Ближайшая блокировка</sys:String>
+    <sys:String x:Key="ScheduledNextTitle">Следующая блокировка</sys:String>
+    <sys:String x:Key="ScheduledThirdTitle">Третья блокировка</sys:String>
+    <sys:String x:Key="ScheduledNone">Нет запланированных блокировок</sys:String>
+    <sys:String x:Key="BlockKindTomorrow">Завтра</sys:String>
+    <sys:String x:Key="BlockKindInstant">Мгновенная</sys:String>
+    <sys:String x:Key="BlockKindDate">На дату</sys:String>
+    <sys:String x:Key="NearestBlockTitle">Блокировка {0}</sys:String>
+
+    <!-- ===== Правила снятия блокировок ===== -->
+    <sys:String x:Key="BlockRuleInstant">Мгновенную блокировку нельзя снять до истечения времени.</sys:String>
+    <sys:String x:Key="BlockRuleTomorrow">Снятие возможно не позднее чем за 6 часов до начала.</sys:String>
+    <sys:String x:Key="BlockRuleDate">Снятие возможно не позднее чем за 24 часа до начала.</sys:String>
+
+    <!-- ===== Оверлей блокировки на дату ===== -->
+    <sys:String x:Key="CustomBlockDateLabel">Дата</sys:String>
+    <sys:String x:Key="CustomBlockDetails">Детали блокировки</sys:String>
+
+    <!-- ===== Общие кнопки ===== -->
+    <sys:String x:Key="CommonCancel">Отмена</sys:String>
+    <sys:String x:Key="CommonApply">Применить</sys:String>
+    <sys:String x:Key="CommonClose">Закрыть</sys:String>
+
+    <!-- ===== Настройки ===== -->
+    <sys:String x:Key="SettingsButton">Настройки</sys:String>
+    <sys:String x:Key="SettingsTitle">Настройки</sys:String>
+    <sys:String x:Key="SettingsTabNotifications">Уведомления</sys:String>
+    <sys:String x:Key="SettingsTabFolders">Папки игр</sys:String>
+    <sys:String x:Key="SettingsTabUnlock">Разблокировка</sys:String>
+    <sys:String x:Key="SettingsTabUpdates">Обновления</sys:String>
+    <sys:String x:Key="SettingsVolumeLabel">Громкость оповещений</sys:String>
+    <sys:String x:Key="SettingsVolumeShort">Громкость</sys:String>
+    <sys:String x:Key="SettingsVolumeTooltip">Громкость сигнала, шаг 5 %</sys:String>
+    <sys:String x:Key="SettingsPrimaryDevice">Основное устройство</sys:String>
+    <sys:String x:Key="SettingsSecondaryDevice">Дополнительное устройство (наушники)</sys:String>
+    <sys:String x:Key="SettingsAudioDeviceNone">Нет</sys:String>
+    <sys:String x:Key="SettingsModeVoiceSound">Голос и звук</sys:String>
+    <sys:String x:Key="SettingsModeSound">Звук</sys:String>
+    <sys:String x:Key="SettingsModeNone">Выкл</sys:String>
+    <sys:String x:Key="SettingsTestTitle">Проверка оповещений</sys:String>
+    <sys:String x:Key="SettingsTestStart">Старт игры</sys:String>
+    <sys:String x:Key="SettingsTest60">60 мин</sys:String>
+    <sys:String x:Key="SettingsTest15">15 мин</sys:String>
+    <sys:String x:Key="SettingsTest5">5 мин</sys:String>
+    <sys:String x:Key="SettingsTest1">1 мин</sys:String>
+    <sys:String x:Key="SettingsTest0">0 мин</sys:String>
+    <sys:String x:Key="SettingsTestBlock">Блокировка</sys:String>
+    <sys:String x:Key="SettingsTestHint">Кнопка «1 мин» проигрывает ту же анимацию: центр экрана → правый верхний угол → 0 минут.</sys:String>
+    <sys:String x:Key="SettingsFoldersBuiltin">Steam, Epic, GOG и другие директории лаунчеров захвачены по умолчанию</sys:String>
+    <sys:String x:Key="SettingsFoldersCustom">Дополнительные папки с играми</sys:String>
+    <sys:String x:Key="SettingsFoldersEmpty">Дополнительных папок нет.</sys:String>
+    <sys:String x:Key="SettingsFolderRemove">Удалить</sys:String>
+    <sys:String x:Key="SettingsMaintenanceTitle">Режим обслуживания (48 ч)</sys:String>
+    <sys:String x:Key="SettingsMaintenanceHint">Для обновления или удаления программы служба снимет защиту через 48 часов.</sys:String>
+    <sys:String x:Key="SettingsMaintenanceRequest">Запросить разблокировку (48ч)</sys:String>
+    <sys:String x:Key="SettingsMaintenanceCancel">Отменить запрос</sys:String>
+    <sys:String x:Key="SettingsEmergencyTitle">Экстренная разблокировка</sys:String>
+    <sys:String x:Key="SettingsEmergencyHint">Потребуется ввести длинную фразу с картинки без ошибок.</sys:String>
+    <sys:String x:Key="SettingsEmergencyButton">Экстренная разблокировка (случайный текст)</sys:String>
+    <sys:String x:Key="SettingsUpdatesTitle">Обновления</sys:String>
+    <sys:String x:Key="SettingsUpdatesCurrent">Текущая версия: {0}</sys:String>
+    <sys:String x:Key="SettingsUpdatesHint">Проверка и установка обновлений появятся в следующих версиях Kasmilos.</sys:String>
+    <sys:String x:Key="SettingsFeedbackText">Заметил баг или есть идеи для улучшения? Напиши мне в</sys:String>
+    <sys:String x:Key="SettingsFeedbackLink">Google Форму</sys:String>
+    <sys:String x:Key="SettingsFeedbackUrl">https://forms.gle/rHNe7NSMatVCGdoK6</sys:String>
+    <sys:String x:Key="SettingsCheckSound">Проверить звук</sys:String>
+    <sys:String x:Key="SettingsAddFolder">Добавить папку</sys:String>
+    <sys:String x:Key="SettingsSoundUnchecked">Звук еще не проверялся.</sys:String>
+    <sys:String x:Key="SettingsFolderRemovalHint">Удаление папки вступает в силу через 24 часа.</sys:String>
+    <sys:String x:Key="SettingsNoDevices">Активные устройства вывода не найдены.</sys:String>
+    <sys:String x:Key="SettingsSoundPlaying">Воспроизведение сигнала…</sys:String>
+    <sys:String x:Key="SettingsSoundPlayed">Сигнал воспроизведен</sys:String>
+    <sys:String x:Key="SettingsSoundFailed">Сигнал не воспроизведен: {0}</sys:String>
+    <sys:String x:Key="SettingsDeviceNotFound">устройство не найдено</sys:String>
+    <sys:String x:Key="SettingsSoundError">Сигнал не воспроизведен: ошибка устройства вывода.</sys:String>
+    <sys:String x:Key="SettingsAddFolderTitle">Папка с играми</sys:String>
+    <sys:String x:Key="SettingsLanguageTooltip">Язык интерфейса</sys:String>
+
+    <!-- ===== Папки игр ===== -->
+    <sys:String x:Key="FolderAddedPassive">Папка добавлена: {0} (passive)</sys:String>
+    <sys:String x:Key="FolderAdded">Папка добавлена: {0}</sys:String>
+    <sys:String x:Key="ErrorNoServiceFolder">Нет связи с CoreService - папка не добавлена.</sys:String>
+    <sys:String x:Key="FolderRemovalPassive">Снятие папки вступит в силу через 24 часа ({0}, passive).</sys:String>
+    <sys:String x:Key="FolderRemoved">Папка удалена: {0}</sys:String>
+    <sys:String x:Key="ErrorNoServiceFolderRemoval">Нет связи с CoreService - снятие не запрошено.</sys:String>
+    <sys:String x:Key="FolderRemovalPending">Удаление вступит в силу через 24 часа после запроса.</sys:String>
+    <sys:String x:Key="FolderRemovalSent">Снятие папки вступит в силу через 24 часа.</sys:String>
+    <sys:String x:Key="FolderRemovalOffline">Будет удалена сразу: служба остановлена.</sys:String>
+    <sys:String x:Key="FolderRemovalApplying">Удаление применяется…</sys:String>
+    <sys:String x:Key="FolderRemovalScheduled">Удаление запланировано через {0} ({1})</sys:String>
+
+    <!-- ===== Разблокировка ===== -->
+    <sys:String x:Key="UnlockRequestedPassive">Запрос принят (passive): защита снимется {0}.</sys:String>
+    <sys:String x:Key="UnlockOffline">Служба остановлена: защита не действует, разблокировка не требуется.</sys:String>
+    <sys:String x:Key="ErrorNoServiceUnlock">Нет связи с CoreService - запрос не отправлен.</sys:String>
+    <sys:String x:Key="UnlockRequested">Запрос принят: защита снимется через 48 часов.</sys:String>
+    <sys:String x:Key="UnlockCancelledPassive">Запрос на разблокировку снят (passive).</sys:String>
+    <sys:String x:Key="UnlockCancelledOffline">Запрос на разблокировку снят.</sys:String>
+    <sys:String x:Key="UnlockCancelled">Запрос на разблокировку отменен.</sys:String>
+    <sys:String x:Key="ErrorNoServiceUnlockCancel">Нет связи с CoreService - отмена не отправлена.</sys:String>
+    <sys:String x:Key="UnlockCountdown">Разблокировка через {0} (локально {1})</sys:String>
+
+    <!-- ===== Случайный текст ===== -->
+    <sys:String x:Key="CaptchaTitle">Экстренная разблокировка</sys:String>
+    <sys:String x:Key="CaptchaInstructions">Введите весь текст с картинки точно, символ за символом - с учётом регистра, пробелов и знаков препинания. Копирование и вставка отключены.</sys:String>
+    <sys:String x:Key="CaptchaNewPhrase">Новая фраза</sys:String>
+    <sys:String x:Key="CaptchaConfirm">Подтвердить разблокировку</sys:String>
+    <sys:String x:Key="CaptchaProgressNone">Совпадает: 0 / 0 символов</sys:String>
+    <sys:String x:Key="CaptchaProgress">Совпадает: {0} / {1} символов</sys:String>
+    <sys:String x:Key="CaptchaProgressError">Совпадает: {0} / {1} символов · первая ошибка в позиции {2}</sys:String>
+    <sys:String x:Key="CaptchaRequesting">Запрос фразы у CoreService…</sys:String>
+    <sys:String x:Key="CaptchaSimulated">Фраза выдана симуляцией: введите текст с картинки.</sys:String>
+    <sys:String x:Key="CaptchaOffline">Служба остановлена - экстренная разблокировка недоступна.</sys:String>
+    <sys:String x:Key="CaptchaNoService">Нет связи с CoreService - фраза не получена.</sys:String>
+    <sys:String x:Key="CaptchaExpires">Фраза действует до {0}. Подтверждение принимается не раньше чем через {1} с после выдачи.</sys:String>
+    <sys:String x:Key="CaptchaMinTyping">Подтверждение принимается не раньше чем через {0} с после выдачи.</sys:String>
+    <sys:String x:Key="CaptchaRequestingNew">Запрос новой фразы…</sys:String>
+    <sys:String x:Key="CaptchaChecking">Проверка фразы в CoreService…</sys:String>
+    <sys:String x:Key="CaptchaNoServiceSubmit">Нет связи с CoreService - ответ не отправлен.</sys:String>
+    <sys:String x:Key="CaptchaSubmitFailed">Не удалось отправить ответ в CoreService.</sys:String>
+    <sys:String x:Key="CaptchaPasteDisabled">Вставка текста отключена - введите фразу вручную.</sys:String>
+    <sys:String x:Key="CaptchaCopyDisabled">Копирование и вставка отключены - введите фразу вручную.</sys:String>
+
+    <!-- ===== Оффлайн-состояние ===== -->
+    <sys:String x:Key="ErrorSaveState">Не удалось сохранить состояние в state.bin (нет прав на C:\ProgramData\Kasmilos).</sys:String>
+    <sys:String x:Key="ErrorMutateState">Не удалось изменить состояние: {0}</sys:String>
+
+    <!-- ===== Меню трея ===== -->
+    <sys:String x:Key="TrayOpen">Открыть Kasmilos</sys:String>
+    <sys:String x:Key="TrayNoService">Kasmilos · нет связи с CoreService</sys:String>
+    <sys:String x:Key="TrayConnected">Kasmilos · подключено</sys:String>
+    <sys:String x:Key="TrayBlocked">Kasmilos · активен период блокировки</sys:String>
+    <sys:String x:Key="TrayRemaining">Kasmilos · осталось {0}</sys:String>
+    <sys:String x:Key="TrayExit">Выход</sys:String>
+
+    <!-- ===== Баннеры ===== -->
+    <sys:String x:Key="BannerDefaultGame">игра</sys:String>
+    <sys:String x:Key="BannerGameStarted">Запущена игра: {0}</sys:String>
+    <sys:String x:Key="BannerRemaining">Остаток на сегодня: {0}</sys:String>
+    <sys:String x:Key="BannerAfkHint">AFK-простой не расходует лимит.</sys:String>
+    <sys:String x:Key="BannerWarn60Title">Осталось 60 минут</sys:String>
+    <sys:String x:Key="BannerWarn60Message">Через час игровое время закончится - спланируйте сохранение.</sys:String>
+    <sys:String x:Key="BannerWarnDecrease">Уменьшение лимита действует немедленно.</sys:String>
+    <sys:String x:Key="BannerWarn15Title">Осталось 15 минут</sys:String>
+    <sys:String x:Key="BannerWarn15Message">Сохраните прогресс и завершите текущий матч.</sys:String>
+    <sys:String x:Key="BannerWarn5Title">Осталось 5 минут</sys:String>
+    <sys:String x:Key="BannerWarn5Message">Завершайте игру: после нуля начнется финальная минута.</sys:String>
+    <sys:String x:Key="BannerFinalMinuteTitle">Осталась последняя минута</sys:String>
+    <sys:String x:Key="BannerFinalMinuteMessage">Сохраните прогресс - по окончании отсчета игра будет остановлена.</sys:String>
+    <sys:String x:Key="BannerFinalMinuteHint">Клавиатура и мышь не продлевают время.</sys:String>
+    <sys:String x:Key="BannerLimitTitle">На сегодня время закончилось</sys:String>
+    <sys:String x:Key="BannerLimitMessage">Игровое время исчерпано - запуск игр заблокирован до 07:00.
+Увеличение лимита вступает в силу через 48 часов.</sys:String>
+    <sys:String x:Key="BannerCountdown">Осталось {0} сек</sys:String>
+    <sys:String x:Key="BannerBlockedMessage">Действует период блокировки из календаря запретов.</sys:String>
+    <sys:String x:Key="BannerBlockedHint">Блокировка действует до {0}. Снятие разрешено только заранее.</sys:String>
+    <sys:String x:Key="BannerBlockedHintNoDate">Снятие блокировки разрешено только заранее.</sys:String>
+    <sys:String x:Key="BannerBlockedTitle">Сейчас играть нельзя</sys:String>
+    <sys:String x:Key="BannerBlockedUntil">Заблокировано до {0} {1}</sys:String>
+    <sys:String x:Key="BannerEventUnknown">Событие: {0}</sys:String>
+
+    <!-- ===== Дни ===== -->
+    <sys:String x:Key="DayToday">сегодня</sys:String>
+    <sys:String x:Key="DayTomorrow">завтра</sys:String>
+
+    <!-- ===== Топливная шкала ===== -->
+    <sys:String x:Key="GaugeSummary">Осталось сегодня до {0}:00</sys:String>
+    <sys:String x:Key="GaugeNoData">Нет данных</sys:String>
+
+    <!-- ===== Расписание и блокировки: модальное окно ===== -->
+    <sys:String x:Key="ScheduleModalTitle">Расписание и блокировки</sys:String>
+    <sys:String x:Key="ScheduleTabRecurring">Регулярные ({0})</sys:String>
+    <sys:String x:Key="ScheduleTabOneOff">Разовые ({0})</sys:String>
+    <sys:String x:Key="ScheduleAddRule">+ Добавить правило</sys:String>
+    <sys:String x:Key="ScheduleRecurringEmpty">Регулярных правил пока нет</sys:String>
+    <sys:String x:Key="ScheduleOneOffEmpty">Разовых блокировок нет</sys:String>
+    <sys:String x:Key="ScheduleRuleEditTooltip">Редактировать</sys:String>
+    <sys:String x:Key="ScheduleRuleSave">Сохранить</sys:String>
+    <sys:String x:Key="ScheduleRuleDelete">Удалить</sys:String>
+    <sys:String x:Key="ScheduleRuleEnableTooltip">Включить правило</sys:String>
+    <sys:String x:Key="ScheduleRuleDisableTooltip">Выключить правило</sys:String>
+    <sys:String x:Key="ScheduleEditorNewTitle">Новое правило</sys:String>
+    <sys:String x:Key="ScheduleEditorEditTitle">Изменение правила</sys:String>
+    <sys:String x:Key="SchedulePresetWeekdays">Будни</sys:String>
+    <sys:String x:Key="SchedulePresetWeekends">Выходные</sys:String>
+    <sys:String x:Key="SchedulePresetEveryDay">Каждый день</sys:String>
+    <sys:String x:Key="ScheduleStartLabel">Начало</sys:String>
+    <sys:String x:Key="ScheduleEndLabel">Конец</sys:String>
+    <sys:String x:Key="ScheduleTemplateNight">Ночь 22:00-07:00</sys:String>
+    <sys:String x:Key="ScheduleTemplateAllDay">Весь день</sys:String>
+    <sys:String x:Key="TimeNextDayBadge">+1 д</sys:String>
+    <sys:String x:Key="SchedulePendingDisable">Выключится через {0}</sys:String>
+    <sys:String x:Key="SchedulePendingModify">Изменится через {0}</sys:String>
+    <sys:String x:Key="SchedulePendingDelete">Удалится через {0}</sys:String>
+    <sys:String x:Key="SchedulePendingCancel">Отменить</sys:String>
+    <sys:String x:Key="ScheduleHintImmediate">Изменение применится сразу: защита усиливается.</sys:String>
+    <sys:String x:Key="ScheduleHintGrace">Правило создано недавно: изменение применится сразу.</sys:String>
+    <sys:String x:Key="ScheduleHintOffline">Служба остановлена: изменение сохранится и применится сразу.</sys:String>
+    <sys:String x:Key="ScheduleHintDelayed">Ослабление защиты применится через 24 часа.</sys:String>
+    <sys:String x:Key="ScheduleHintDuplicate">Такое правило уже существует.</sys:String>
+    <sys:String x:Key="ScheduleBlockTomorrowAt">Заблокировать завтра ({0}-{1})</sys:String>
+    <sys:String x:Key="SchedulePickDate">+ Выбрать дату</sys:String>
+    <sys:String x:Key="ScheduleOneOffActive">Активна сейчас · до {0}</sys:String>
+    <sys:String x:Key="ScheduleOneOffCountdown">Через {0} · снять можно ещё {1}</sys:String>
+    <sys:String x:Key="ScheduleOneOffCountdownOffline">Через {0} · в оффлайне снять можно сразу</sys:String>
+    <sys:String x:Key="ScheduleOneOffClosed">Через {0} · окно отмены закрыто</sys:String>
+    <sys:String x:Key="ScheduleOneOffRemove">Снять</sys:String>
+    <sys:String x:Key="ScheduleOneOffLockTooltip">Окно отмены закрыто: до начала осталось меньше допустимого срока.</sys:String>
+
+    <!-- ===== Блокировка на дату: интервалы и дедлайн отмены ===== -->
+    <sys:String x:Key="CustomBlockTitle">Блокировка на дату</sys:String>
+    <sys:String x:Key="CustomBlockStartTime">Начало</sys:String>
+    <sys:String x:Key="CustomBlockEndTime">Конец</sys:String>
+    <sys:String x:Key="CustomBlockPresetNight">Ночь 22:00-07:00</sys:String>
+    <sys:String x:Key="CustomBlockPresetAllDay">Весь день</sys:String>
+    <sys:String x:Key="CustomBlockPresetEvening">Вечер 18:00-23:00</sys:String>
+    <sys:String x:Key="CustomBlockCancelUntil">Отмена доступна до {0}</sys:String>
+    <sys:String x:Key="CustomBlockCancelWarning">Отменить после подтверждения будет нельзя</sys:String>
+
+
+</ResourceDictionary>

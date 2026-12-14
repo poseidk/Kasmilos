@@ -1,0 +1,126 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- ===== Приложение ===== -->
+    <sys:String x:Key="AppAdminRequiredMessage">Установщик запущен без прав администратора.
+
+Для установки или удаления Kasmilos запустите Kasmilos.Setup от имени администратора.
+Для проверки интерфейса без изменений в системе используйте аргумент --dev.</sys:String>
+
+    <!-- ===== Окно и шапка ===== -->
+    <sys:String x:Key="WindowTitle">Установка Kasmilos</sys:String>
+    <sys:String x:Key="HeaderCloseTooltip">Закрыть</sys:String>
+    <sys:String x:Key="HeaderMinimizeTooltip">Свернуть</sys:String>
+    <sys:String x:Key="LanguageButtonTooltip">Язык интерфейса</sys:String>
+    <sys:String x:Key="LanguageMenuEnglish">EN</sys:String>
+    <sys:String x:Key="LanguageMenuRussian">RU</sys:String>
+
+    <!-- ===== Экран приветствия ===== -->
+    <sys:String x:Key="WelcomeTitleDefault">Установка</sys:String>
+    <sys:String x:Key="WelcomeTitleInstalled">Kasmilos установлен</sys:String>
+    <sys:String x:Key="WelcomeSubtitle">Суточный лимит игр, календарь блокировок и защита от обхода.</sys:String>
+    <sys:String x:Key="InstallPathLabel">Каталог установки</sys:String>
+    <sys:String x:Key="StateLabel">Состояние</sys:String>
+    <sys:String x:Key="ComponentsTitle">Что будет установлено</sys:String>
+    <sys:String x:Key="ComponentsCore">Kasmilos Core - служба лимитов, блокировок и защиты</sys:String>
+    <sys:String x:Key="ComponentsGuard">Kasmilos Guard - следит за Core и восстанавливает защиту</sys:String>
+    <sys:String x:Key="ComponentsUi">Kasmilos - трей, баннеры, календарь блокировок</sys:String>
+    <sys:String x:Key="PurgeDataCheckText">Удалить также статистику и настройки</sys:String>
+    <sys:String x:Key="InstallButtonText">Установить</sys:String>
+    <sys:String x:Key="UninstallButtonText">Удалить</sys:String>
+
+    <!-- ===== Экран прогресса ===== -->
+    <sys:String x:Key="ProgressTitleInstalling">Установка…</sys:String>
+    <sys:String x:Key="ProgressTitleInstall">Установка Kasmilos</sys:String>
+    <sys:String x:Key="ProgressTitleUninstall">Удаление Kasmilos</sys:String>
+    <sys:String x:Key="ProgressTitleUninstalled">Kasmilos удалён</sys:String>
+    <sys:String x:Key="ProgressStagePreparing">Подготовка…</sys:String>
+    <sys:String x:Key="ProgressHintKeepingOpen">Не закрывайте окно установщика.</sys:String>
+    <sys:String x:Key="ProgressHintFailed">Операция не завершена - проверьте журнал и повторите попытку.</sys:String>
+    <sys:String x:Key="ProgressHintUninstalled">Программа, службы и ярлыки удалены.</sys:String>
+    <sys:String x:Key="LogErrorPrefix">ОШИБКА: {0}</sys:String>
+    <sys:String x:Key="BackButtonText">Назад</sys:String>
+    <sys:String x:Key="CloseButtonText">Закрыть</sys:String>
+    <sys:String x:Key="InstallInterruptedTitle">Установка прервана</sys:String>
+    <sys:String x:Key="UninstallInterruptedTitle">Удаление прервано</sys:String>
+
+    <!-- ===== Экран завершения ===== -->
+    <sys:String x:Key="FinishTitleText">Установлен</sys:String>
+    <sys:String x:Key="FinishSubtitle">Службы зарегистрированы и остановлены. Защита включается в приложении Kasmilos.</sys:String>
+    <sys:String x:Key="DesktopShortcutCheckText">Создать ярлык на рабочем столе</sys:String>
+    <sys:String x:Key="StartMenuShortcutCheckText">Создать ярлык в меню «Пуск»</sys:String>
+    <sys:String x:Key="OpenUiCheckText">Открыть Kasmilos</sys:String>
+    <sys:String x:Key="FinishButtonText">Завершить установку</sys:String>
+
+    <!-- ===== Подтверждение ===== -->
+    <sys:String x:Key="ConfirmCancelText">Отмена</sys:String>
+    <sys:String x:Key="ConfirmAcceptRunLimiterText">Да, запустить ограничитель</sys:String>
+    <sys:String x:Key="ConfirmUninstallTitle">Удалить Kasmilos?</sys:String>
+    <sys:String x:Key="ConfirmUninstallBodyPurge">Будут удалены службы, ярлыки, файлы программы, а также статистика и настройки.</sys:String>
+    <sys:String x:Key="ConfirmUninstallBodyKeep">Будут удалены службы, ярлыки и файлы программы. Статистика и настройки сохранятся.</sys:String>
+    <sys:String x:Key="ConfirmUninstallWarning">Удаление работает только пока ограничитель разблокирован: службы должны быть остановлены.</sys:String>
+
+    <!-- ===== Состояние хоста ===== -->
+    <sys:String x:Key="StateNotInstalled">Не установлено - можно установить.</sys:String>
+    <sys:String x:Key="StateBlockedServices">Заблокировано: службы Kasmilos запущены.</sys:String>
+    <sys:String x:Key="StateBlockedReadOnly">Заблокировано: каталог установки защищён от записи.</sys:String>
+    <sys:String x:Key="StateInstalledStopped">Установлено, службы остановлены - можно удалить.</sys:String>
+    <sys:String x:Key="BlockedReasonText">Сначала разблокируйте ограничитель: 48-часовой таймлок в окне Kasmilos или экстренная разблокировка со случайным текстом. Пока защита активна, установка и удаление недоступны.</sys:String>
+
+    <!-- ===== Dev-панель ===== -->
+    <sys:String x:Key="DevStateFresh">Не установлено</sys:String>
+    <sys:String x:Key="DevStateInstalled">Установлено {0}</sys:String>
+    <sys:String x:Key="DevStateProtected">Установлено {0}, защита активна</sys:String>
+    <sys:String x:Key="DevStateError">Ошибка</sys:String>
+    <sys:String x:Key="DevScenarioFresh">С нуля</sys:String>
+    <sys:String x:Key="DevScenarioInstalled">Установлено</sys:String>
+    <sys:String x:Key="DevScenarioLocked">Защита</sys:String>
+    <sys:String x:Key="DevScenarioError">Ошибка</sys:String>
+
+    <!-- ===== Шаги установки ===== -->
+    <sys:String x:Key="ProgressInstallDirectory">Каталог установки: {0}</sys:String>
+    <sys:String x:Key="ProgressCreatingDirectory">Создание каталога установки…</sys:String>
+    <sys:String x:Key="ProgressExtracting">Распаковка компонентов…</sys:String>
+    <sys:String x:Key="ProgressExtractingStep">Распаковка {0} из {1}…</sys:String>
+    <sys:String x:Key="ProgressDataPermissions">Права на {0}…</sys:String>
+    <sys:String x:Key="ProgressCopyUninstaller">Копирование KasmilosUninstaller.exe…</sys:String>
+    <sys:String x:Key="ProgressRegisterUninstaller">Регистрация в «Приложениях и возможностях»…</sys:String>
+    <sys:String x:Key="ProgressRegisterCore">Регистрация службы KasmilosCore…</sys:String>
+    <sys:String x:Key="ProgressRegisterGuard">Регистрация службы KasmilosGuard…</sys:String>
+    <sys:String x:Key="ProgressSavingLanguage">Сохранение языка интерфейса…</sys:String>
+    <sys:String x:Key="ProgressInstallDone">Установка завершена.</sys:String>
+
+    <!-- ===== Шаги удаления ===== -->
+    <sys:String x:Key="ProgressUnharden">Снятие самозащиты (--unharden)…</sys:String>
+    <sys:String x:Key="ProgressStoppingServices">Остановка служб…</sys:String>
+    <sys:String x:Key="ProgressStoppingUiAgent">Завершение Kasmilos.UiAgent…</sys:String>
+    <sys:String x:Key="ProgressDeletingServices">Удаление служб…</sys:String>
+    <sys:String x:Key="ProgressDeletingTask">Удаление задачи KasmilosGuardEnsure…</sys:String>
+    <sys:String x:Key="ProgressDeletingShortcuts">Удаление ярлыков…</sys:String>
+    <sys:String x:Key="ProgressDeletingDirectory">Удаление {0}…</sys:String>
+    <sys:String x:Key="ProgressRemovingRegistry">Удаление записи из реестра…</sys:String>
+    <sys:String x:Key="ProgressClearingLanguage">Удаление языковых настроек…</sys:String>
+    <sys:String x:Key="ProgressUninstallDone">Удаление завершено.</sys:String>
+
+    <!-- ===== Ошибки ===== -->
+    <sys:String x:Key="ErrorPayloadMissing">В установщик не встроен payload.zip. Пересоберите его через scripts\build-setup.ps1.</sys:String>
+    <sys:String x:Key="ErrorPayloadCorrupted">Не удалось распаковать компоненты: архив поврежден или недоступен.</sys:String>
+    <sys:String x:Key="ErrorFileNotFound">Не найден {0}.</sys:String>
+    <sys:String x:Key="ErrorUninstallerCopy">Не удалось скопировать установщик в {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorServiceRegister">sc.exe не смог зарегистрировать службу {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorDeleteDirectory">Не удалось удалить {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorShortcutCreate">Не удалось создать ярлык {0}: {1}</sys:String>
+    <sys:String x:Key="ErrorAppLaunch">Не удалось открыть Kasmilos: {0}</sys:String>
+    <sys:String x:Key="ErrorToolStart">Не удалось запустить {0}.</sys:String>
+    <sys:String x:Key="ErrorShellUnavailable">WScript.Shell недоступен.</sys:String>
+    <sys:String x:Key="ErrorShellNotCreated">WScript.Shell не создан.</sys:String>
+
+    <!-- ===== Результаты операций ===== -->
+    <sys:String x:Key="ResultShortcutSkipped">Ярлык не создавался.</sys:String>
+    <sys:String x:Key="ResultShortcutCreated">Ярлык создан: {0}</sys:String>
+    <sys:String x:Key="ResultAppNotLaunched">Приложение не запускалось.</sys:String>
+    <sys:String x:Key="ResultAppAlreadyRunning">Kasmilos уже открыт.</sys:String>
+    <sys:String x:Key="ResultAppLaunched">Kasmilos запущен.</sys:String>
+
+</ResourceDictionary>

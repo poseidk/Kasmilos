@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kasmilos.Core/Kasmilos.Core.csproj" />
+    <Project Path="src/Kasmilos.Setup/Kasmilos.Setup.csproj" />
+    <Project Path="src/Kasmilos.Shared/Kasmilos.Shared.csproj" />
+    <Project Path="src/Kasmilos.UiAgent/Kasmilos.UiAgent.csproj" />
+    <Project Path="src/Kasmilos.Guard/Kasmilos.Guard.csproj" />
+  </Folder>
+</Solution>
