@@ -64,7 +64,7 @@ The installer build script is located at `scripts/build-setup.ps1`.
 
 ## Feedback
 
-Found a bug or have an idea for improvement? Let me know via the [Google Form](https://forms.gle/rHNe7NSMatVCGdoK6).
+Found a bug or have an idea for improvement? Let me know via the [Google Form](https://forms.gle/1v7hrL8q2tqTXTPn6).
 
 ## License
 
