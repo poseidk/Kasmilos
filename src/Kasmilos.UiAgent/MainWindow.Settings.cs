@@ -19,23 +19,42 @@ public partial class MainWindow
     // Карусель вкладок: новая панель въезжает с той стороны, куда уходит порядок вкладок.
     private const int SettingsTabSlideOffsetPx = 24;
     private const int SettingsTabSlideDurationMs = 190;
+    private const double SettingsModalDefaultHeight = 440;
+    private const double SettingsModalDevUpdatesHeight = 492;
 
     private int _settingsTabIndex = -1;
+    private bool _foldersStatusIsHint = true;
 
     // ---- Открытие и вкладки ----
 
     private void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
-    private void OpenSettings()
+    private void OpenSettings(bool openUpdatesTab = false)
     {
         _settingsOpening = true;
         ShowOverlay(SettingsOverlay);
+        CleanupStaleUpdateCache();
+        _lastUpdateRenderSignature = null;
+        RenderUpdatesIfChanged(force: true);
         UpdateLanguagePill();
-        SettingsTabNotifications.IsChecked = true;
-        ShowSettingsTab(SettingsNotificationsPanel);
+
+        if (openUpdatesTab)
+        {
+            SettingsTabUpdates.IsChecked = true;
+            ShowSettingsTab(SettingsUpdatesPanel);
+        }
+        else
+        {
+            SettingsTabNotifications.IsChecked = true;
+            ShowSettingsTab(SettingsNotificationsPanel);
+        }
+
         RefreshAudioSettings();
         UpdateFoldersPanel(force: true);
         UpdateMaintenancePanel();
+        ClearPolicyStatus();
+        CollapsePolicyHardConfirm(animate: false);
+        UpdatePolicyPanel(_snapshot);
 
         // После раскладки ставим индикатор на активную вкладку без слайда с левого края.
         Dispatcher.InvokeAsync(
@@ -47,11 +66,21 @@ public partial class MainWindow
             DispatcherPriority.ContextIdle);
     }
 
-    private void SettingsClose_Click(object sender, RoutedEventArgs e) =>
+    private void SettingsClose_Click(object sender, RoutedEventArgs e)
+    {
+        StopUpdateVerifyDotsTimer();
+        StopUpdateActionTimer();
+        CollapsePolicyHardConfirm(animate: false);
         HideOverlay(SettingsOverlay);
+    }
 
-    private void SettingsOverlayBackground_Click(object sender, MouseButtonEventArgs e) =>
+    private void SettingsOverlayBackground_Click(object sender, MouseButtonEventArgs e)
+    {
+        StopUpdateVerifyDotsTimer();
+        StopUpdateActionTimer();
+        CollapsePolicyHardConfirm(animate: false);
         HideOverlay(SettingsOverlay);
+    }
 
     private void FeedbackLink_Click(object sender, RoutedEventArgs e)
     {
@@ -80,6 +109,16 @@ public partial class MainWindow
         LanguagePill.LanguageCodes = codes;
     }
 
+    private void UpdateExperimentalWarningText()
+    {
+        if (UpdatesExperimentalWarningText is not null)
+        {
+            UpdatesExperimentalWarningText.Text = L(
+                "SettingsUpdatesExperimentalWarning",
+                $"v{GetAppVersionText()}");
+        }
+    }
+
     private void LanguagePill_LanguageSelected(object sender, Kasmilos.Controls.LanguagePillSelectionEventArgs e)
     {
         var language = e.Code;
@@ -101,7 +140,8 @@ public partial class MainWindow
         UpdateLanguagePill();
         ApplyCalendarLanguage();
 
-        AppVersionText.Text = L("SettingsUpdatesCurrent", GetAppVersionText());
+        RenderUpdatesIfChanged(force: true);
+        UpdateExperimentalWarningText();
         UpdateLimitValueText();
 
         if (VolumeLabelText is not null)
@@ -109,11 +149,18 @@ public partial class MainWindow
             VolumeLabelText.Text = L("SettingsVolumeShort");
         }
 
+        if (_foldersStatusIsHint)
+        {
+            UpdateFoldersStatusHintText();
+        }
+
         if (SettingsOverlay.Visibility == Visibility.Visible)
         {
             RefreshAudioSettings();
             UpdateFoldersPanel(force: true);
             UpdateMaintenancePanel();
+            UpdatePolicyPanel(_snapshot);
+            Dispatcher.InvokeAsync(UpdatePolicyZoneSplit, DispatcherPriority.Loaded);
         }
 
         UpdateBlocksCard();
@@ -171,6 +218,7 @@ public partial class MainWindow
         else if (ReferenceEquals(sender, SettingsTabUnlock))
         {
             ShowSettingsTab(SettingsUnlockPanel);
+            UpdatePolicyPanel(_snapshot);
             UpdateMaintenancePanel();
         }
         else if (ReferenceEquals(sender, SettingsTabUpdates))
@@ -184,13 +232,53 @@ public partial class MainWindow
         }
     }
 
-    private void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) =>
+    private void SettingsTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
         MoveSettingsTabIndicator(animate: false);
+        UpdatePolicyZoneSplit();
+    }
+
+    private void SettingsTabContentHost_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdatePolicyZoneSplit();
+
+    /// <summary>
+    /// Делит вкладку «Ограничения» по правой кромке одноимённого таба:
+    /// левая зона получает ширину до этой кромки, правая занимает остаток.
+    /// </summary>
+    private void UpdatePolicyZoneSplit()
+    {
+        if (PolicyContentGrid is null || SettingsTabUnlock is null || SettingsTabContentHost is null)
+        {
+            return;
+        }
+
+        if (SettingsTabUnlock.ActualWidth <= 0 || SettingsTabContentHost.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        if (SettingsTabContentHost.Parent is not FrameworkElement modalGrid)
+        {
+            return;
+        }
+
+        var tabEdge = SettingsTabUnlock.TransformToAncestor(modalGrid)
+            .Transform(new Point(SettingsTabUnlock.ActualWidth, 0)).X;
+        var hostOrigin = SettingsTabContentHost.TransformToAncestor(modalGrid)
+            .Transform(new Point(0, 0)).X;
+        var edge = tabEdge - hostOrigin;
+        var maxLeft = Math.Max(120d, SettingsTabContentHost.ActualWidth - 260d);
+        var leftWidth = Math.Clamp(edge, 120d, maxLeft);
+
+        PolicyContentGrid.ColumnDefinitions[0].Width = new GridLength(leftWidth);
+    }
 
     private void ShowSettingsTab(UIElement panel)
     {
         var notificationsVisible = ReferenceEquals(panel, SettingsNotificationsPanel);
         var foldersVisible = ReferenceEquals(panel, SettingsFoldersPanel);
+        var unlockVisible = ReferenceEquals(panel, SettingsUnlockPanel);
+        var updatesVisible = ReferenceEquals(panel, SettingsUpdatesPanel);
 
         var tabIndex = GetSettingsTabIndex(panel);
         var previousIndex = _settingsTabIndex;
@@ -203,32 +291,146 @@ public partial class MainWindow
         {
             if (!ReferenceEquals(other, panel))
             {
-                ResetSettingsTabPanel(other, hide: true);
+                ResetSettingsTabElements(GetSettingsTabAnimatedElements(other), hidePanel: true);
             }
         }
 
         ((FrameworkElement)panel).Visibility = Visibility.Visible;
-
-        // Первое открытие модалки показывает вкладку сразу на месте, без бокового слайда.
-        if (_settingsOpening || previousIndex < 0 || previousIndex == tabIndex)
-        {
-            ResetSettingsTabPanel(panel, hide: false);
-        }
-        else
-        {
-            SlideSettingsTabPanel(panel, tabIndex > previousIndex ? 1 : -1);
-        }
+        SettingsModalCard.Height = _devMode && updatesVisible
+            ? SettingsModalDevUpdatesHeight
+            : SettingsModalDefaultHeight;
 
         // Громкость живет в шапке модалки и нужна только на вкладке «Уведомления».
         VolumePanel.Visibility = notificationsVisible ? Visibility.Visible : Visibility.Collapsed;
+        CheckUpdatesButton.Visibility = updatesVisible ? Visibility.Visible : Visibility.Collapsed;
+
+        // Подтверждение перехода в Hard сворачивается при уходе с вкладки «Ограничения».
+        if (!unlockVisible)
+        {
+            CollapsePolicyHardConfirm(animate: false);
+        }
+
+        // Переключатель Soft/Hard и кнопки «Применить»/«Сбросить» принадлежат только вкладке «Ограничения».
+        ProtectionModeSwitch.Visibility = unlockVisible ? Visibility.Visible : Visibility.Collapsed;
+        ApplyPolicyButton.Visibility = unlockVisible ? Visibility.Visible : Visibility.Collapsed;
+        ResetPolicyButton.Visibility = unlockVisible ? Visibility.Visible : Visibility.Collapsed;
+        UnlockExperimentalHint.Visibility = unlockVisible ? Visibility.Visible : Visibility.Collapsed;
+
+        if (unlockVisible)
+        {
+            Dispatcher.InvokeAsync(UpdatePolicyZoneSplit, DispatcherPriority.Loaded);
+        }
+        else
+        {
+            ClearPolicyStatus();
+        }
 
         // Левая кнопка футера принадлежит только своей вкладке, справа «Закрыть» остается всегда.
         CheckSoundButton.Visibility = notificationsVisible ? Visibility.Visible : Visibility.Collapsed;
         SoundCheckResultText.Visibility = notificationsVisible ? Visibility.Visible : Visibility.Collapsed;
         AddFolderButton.Visibility = foldersVisible ? Visibility.Visible : Visibility.Collapsed;
         FoldersStatusText.Visibility = foldersVisible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNowButton.Visibility = updatesVisible ? Visibility.Visible : Visibility.Collapsed;
+        UpdatesFeedbackText.Visibility = updatesVisible ? Visibility.Visible : Visibility.Collapsed;
+        UpdatesDevPanel.Visibility = updatesVisible && _devMode ? Visibility.Visible : Visibility.Collapsed;
+
+        if (updatesVisible)
+        {
+            RefreshUpdatesPanel();
+            StartUpdateActionTimer();
+        }
+        else
+        {
+            StopUpdateVerifyDotsTimer();
+            StopUpdateActionTimer();
+        }
+
+        // Первое открытие модалки показывает вкладку сразу на месте, без бокового слайда.
+        var animatedElements = GetSettingsTabAnimatedElements(panel);
+        if (_settingsOpening || previousIndex < 0 || previousIndex == tabIndex)
+        {
+            ResetSettingsTabElements(animatedElements, hidePanel: false);
+        }
+        else
+        {
+            SlideSettingsTabElements(animatedElements, tabIndex > previousIndex ? 1 : -1);
+        }
 
         MoveSettingsTabIndicator(animate: !_settingsOpening);
+    }
+
+    /// <summary>
+    /// Сбрасывает слайд вкладки и синхронизирует разбиение зоны ограничений, чтобы spotlight-вырез
+    /// считался по финальным координатам сразу после переключения.
+    /// </summary>
+    internal void SettleSettingsAnimationsForOnboarding()
+    {
+        foreach (var panel in new UIElement[]
+                 {
+                     SettingsNotificationsPanel, SettingsFoldersPanel, SettingsUnlockPanel, SettingsUpdatesPanel
+                 })
+        {
+            if (panel is FrameworkElement element && element.Visibility == Visibility.Visible)
+            {
+                ResetSettingsTabElements(GetSettingsTabAnimatedElements(panel), hidePanel: false);
+            }
+        }
+
+        UpdateLayout();
+        UpdatePolicyZoneSplit();
+    }
+
+    /// <summary>
+    /// Элементы вкладки, которые едут вместе с ее свайпом. Статичны только заголовок «Настройки»,
+    /// полоса вкладок, выбор языка и кнопка «Закрыть».
+    /// </summary>
+    private FrameworkElement[] GetSettingsTabAnimatedElements(UIElement panel)
+    {
+        var elements = new List<FrameworkElement>();
+
+        if (panel is FrameworkElement panelElement)
+        {
+            elements.Add(panelElement);
+        }
+
+        if (ReferenceEquals(panel, SettingsNotificationsPanel))
+        {
+            elements.Add(VolumePanel);
+            elements.Add(CheckSoundButton);
+            elements.Add(SoundCheckResultText);
+        }
+        else if (ReferenceEquals(panel, SettingsFoldersPanel))
+        {
+            elements.Add(AddFolderButton);
+            elements.Add(FoldersStatusText);
+        }
+        else if (ReferenceEquals(panel, SettingsUnlockPanel))
+        {
+            elements.Add(ProtectionModeSwitch);
+            elements.Add(ApplyPolicyButton);
+            elements.Add(ResetPolicyButton);
+            elements.Add(UnlockExperimentalHint);
+            elements.Add(PolicyStatusText);
+        }
+        else if (ReferenceEquals(panel, SettingsUpdatesPanel))
+        {
+            elements.Add(CheckUpdatesButton);
+            elements.Add(UpdateNowButton);
+            elements.Add(UpdatesFeedbackText);
+        }
+
+        return elements.ToArray();
+    }
+
+    /// <summary>Повторяет слайд-обновление активной вкладки «Ограничения» после применения настроек.</summary>
+    private void PlaySettingsUnlockRefreshAnimation()
+    {
+        if (SettingsUnlockPanel.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        SlideSettingsTabElements(GetSettingsTabAnimatedElements(SettingsUnlockPanel), 1);
     }
 
     private int GetSettingsTabIndex(UIElement panel) =>
@@ -238,19 +440,25 @@ public partial class MainWindow
         : 3;
 
     /// <summary>
-    /// Классическая карусель: панель следующей вкладки выезжает из стороны,
+    /// Классическая карусель: панель и элементы вкладки выезжают из стороны,
     /// противоположной движению по ленте (вправо - слева, влево - справа).
     /// </summary>
-    private static void SlideSettingsTabPanel(UIElement panel, int direction)
+    private static void SlideSettingsTabElements(IEnumerable<FrameworkElement> elements, int direction)
     {
-        if (panel is not FrameworkElement element)
+        foreach (var element in elements)
         {
-            return;
+            if (element.Visibility == Visibility.Visible)
+            {
+                SlideSettingsTabElement(element, direction);
+            }
         }
+    }
 
+    private static void SlideSettingsTabElement(FrameworkElement element, int direction)
+    {
         var transform = EnsureSettingsTabTransform(element);
 
-        // Отменяем недоделанные анимации, чтобы панель не залипла со сдвигом или полупрозрачностью.
+        // Отменяем недоделанные анимации, чтобы элемент не залип со сдвигом или полупрозрачностью.
         element.BeginAnimation(OpacityProperty, null);
         transform.BeginAnimation(TranslateTransform.XProperty, null);
 
@@ -277,24 +485,22 @@ public partial class MainWindow
         element.BeginAnimation(OpacityProperty, fade);
     }
 
-    /// <summary>Мгновенно возвращает панель в исходное положение и при необходимости прячет ее.</summary>
-    private static void ResetSettingsTabPanel(UIElement panel, bool hide)
+    /// <summary>Мгновенно возвращает элементы вкладки в исходное положение и при необходимости прячет панель.</summary>
+    private static void ResetSettingsTabElements(IEnumerable<FrameworkElement> elements, bool hidePanel)
     {
-        if (panel is not FrameworkElement element)
+        foreach (var element in elements)
         {
-            return;
-        }
+            element.BeginAnimation(OpacityProperty, null);
+            element.Opacity = 1;
 
-        element.BeginAnimation(OpacityProperty, null);
-        element.Opacity = 1;
+            var transform = EnsureSettingsTabTransform(element);
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.X = 0;
 
-        var transform = EnsureSettingsTabTransform(element);
-        transform.BeginAnimation(TranslateTransform.XProperty, null);
-        transform.X = 0;
-
-        if (hide)
-        {
-            element.Visibility = Visibility.Collapsed;
+            if (hidePanel)
+            {
+                element.Visibility = Visibility.Collapsed;
+            }
         }
     }
 
@@ -722,6 +928,7 @@ public partial class MainWindow
 
         var path = dialog.FolderName.TrimEnd('\\');
 
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.AddCustomRoot(path);
@@ -730,6 +937,7 @@ public partial class MainWindow
             ShowFoldersStatus(L("FolderAddedPassive", path), success: true);
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
@@ -763,16 +971,21 @@ public partial class MainWindow
             return;
         }
 
+#if DEBUG
         if (IsPassiveSimulation)
         {
             var applyAtUtc = _passiveSimulator.RequestCustomRootRemoval(row.FolderPath);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             UpdateFoldersPanel(force: true);
             ShowFoldersStatus(
-                L("FolderRemovalPassive", applyAtUtc.ToLocalTime().ToString("dd.MM HH:mm")),
+                L(
+                    "FolderRemovalPassive",
+                    LimiterConstants.FolderRemovalDelayHours,
+                    applyAtUtc.ToLocalTime().ToString("dd.MM HH:mm")),
                 success: true);
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
@@ -791,13 +1004,17 @@ public partial class MainWindow
         var sent = await _pipeClient.SendRemoveGameFolderAsync(row.FolderPath);
         ShowFoldersStatus(
             sent
-                ? L("FolderRemovalSent")
+                ? L("FolderRemovalSent", LimiterConstants.FolderRemovalDelayHours)
                 : L("ErrorNoServiceFolderRemoval"),
             sent);
     }
 
+    private void UpdateFoldersStatusHintText() =>
+        FoldersStatusText.Text = L("SettingsFolderRemovalHint", LimiterConstants.FolderRemovalDelayHours);
+
     private void ShowFoldersStatus(string text, bool success)
     {
+        _foldersStatusIsHint = false;
         FoldersStatusText.Foreground = success ? _successBrush : _dangerBrush;
         FoldersStatusText.Text = text;
     }
@@ -805,7 +1022,7 @@ public partial class MainWindow
     /// <summary>Строка списка кастомных папок: живой статус запланированного снятия.</summary>
     public sealed class CustomFolderRow(string folderPath) : INotifyPropertyChanged
     {
-        private string _statusText = L("FolderRemovalPending");
+        private string _statusText = L("FolderRemovalPending", LimiterConstants.FolderRemovalDelayHours);
         private bool _canRemove = true;
 
         public string FolderPath { get; } = folderPath;
@@ -848,7 +1065,7 @@ public partial class MainWindow
             {
                 StatusText = offline
                     ? L("FolderRemovalOffline")
-                    : L("FolderRemovalPending");
+                    : L("FolderRemovalPending", LimiterConstants.FolderRemovalDelayHours);
                 CanRemove = true;
                 return;
             }

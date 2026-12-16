@@ -16,37 +16,43 @@ public sealed class Worker(
     IfeoBlocker ifeoBlocker,
     SessionLauncher sessionLauncher,
     SecurityHardener securityHardener,
+    UpdateService updateService,
     IHostApplicationLifetime hostApplicationLifetime) : BackgroundService
 {
     private static readonly long TickIntervalMs = 1000;
-    private static readonly long NtpResyncIntervalMs = (long)TimeSpan.FromMinutes(15).TotalMilliseconds;
     private static readonly long StateSaveIntervalMs = (long)TimeSpan.FromSeconds(30).TotalMilliseconds;
     private static readonly long StatusLogIntervalMs = (long)TimeSpan.FromSeconds(10).TotalMilliseconds;
     private static readonly long UiAgentCheckIntervalMs = 2500;
     private static readonly long WatchdogCheckIntervalMs = 5000;
+    private static readonly long IfeoForceSyncIntervalMs = 60_000;
 
     private const string UiAgentExecutableName = "Kasmilos.UiAgent.exe";
     private const string WatchdogExecutableName = "Kasmilos.Guard.exe";
 
     private readonly Dictionary<int, string> _loggedGames = [];
 
-    // Грейс-период истек до текущего тика: убиваем сразу, без мягкого закрытия.
+    // Grace expired before this tick: kill immediately, no soft close.
     private bool _graceExpired;
     private string? _ifeoSyncSignature;
+    private long _lastIfeoForceSyncAt;
     private string? _uiAgentPath;
     private bool _uiAgentPathLogged;
 
-#if DEV_KILLSWITCH
-    // Мгновенная остановка (DEV) не должна ронять UiAgent: в finally НЕ шлём ShutdownAgent.
+#if DEBUG
+    // Dev force-stop must not take UiAgent down: the finally block skips ShutdownAgent.
     private bool _skipAgentShutdownOnExit;
 #endif
 
-    // После старта разблокировки не трогаем Watchdog из основного цикла.
+    // Once unlocking starts, the main loop leaves Watchdog alone.
     private bool _unlockStarted;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Kasmilos Core starting (stage 4: self-protection + guard + maintenance)");
+
+        // Until the first valid NTP reply, time runs off a monotonic anchor so dual-boot
+        // clock skew cannot move limits backwards.
+        clock.InitializeMonotonicAnchor(policyEngine.State.LastVerifiedUtc);
 
         await clock.SyncWithNtpAsync(stoppingToken);
         LogStartupState();
@@ -66,10 +72,13 @@ public sealed class Worker(
 
         pipeServer.Start(stoppingToken);
 
+        updateService.StateChanged += OnUpdateStateChanged;
+        updateService.Start(stoppingToken);
+
         var lastTickUtc = clock.GetTrustedUtcNow();
 
-        // Все внутренние интервалы монотонны и не зависят от системных часов.
-        var nextNtpSyncAt = Environment.TickCount64 + NtpResyncIntervalMs;
+        // All internal intervals are monotonic and independent of the system clock.
+        var nextNtpSyncAt = Environment.TickCount64 + (long)clock.GetNextSyncDelay().TotalMilliseconds;
         var lastSaveAt = Environment.TickCount64;
         var lastStatusLogAt = Environment.TickCount64 - StatusLogIntervalMs;
         var lastUiAgentCheckAt = Environment.TickCount64 - UiAgentCheckIntervalMs;
@@ -88,7 +97,7 @@ public sealed class Worker(
                         logger.LogInformation("NTP resync OK, trusted UTC now {Now:O}", clock.GetTrustedUtcNow());
                     }
 
-                    nextNtpSyncAt = Environment.TickCount64 + NtpResyncIntervalMs;
+                    nextNtpSyncAt = Environment.TickCount64 + (long)clock.GetNextSyncDelay().TotalMilliseconds;
                     lastTickUtc = clock.GetTrustedUtcNow();
                 }
 
@@ -103,8 +112,10 @@ public sealed class Worker(
                 var activeGames = gameDetector.GetActiveGames();
                 var hasActiveGame = activeGames.Count > 0;
 
-                // Основной сеанс отслеживается по PID и обновляется каждый тик,
-                // чтобы таймер не зависел от наличия подключенного UiAgent.
+                updateService.Tick(hasActiveGame);
+
+                // The primary session is tracked by PID every tick, so the timer does not
+                // depend on a connected UiAgent.
                 var session = gameSessionTracker.Update(activeGames);
 
                 var result = policyEngine.Tick(
@@ -116,7 +127,7 @@ public sealed class Worker(
                     break;
                 }
 
-#if DEV_KILLSWITCH
+#if DEBUG
                 if (pipeServer.ConsumeDevForceStopRequest())
                 {
                     await HandleDevForceStopAsync();
@@ -126,8 +137,8 @@ public sealed class Worker(
 
                 if (pipeServer.IsUnlockStarted)
                 {
-                    // Экстренная капча принята: защиту не переустанавливаем, Watchdog и UiAgent
-                    // не перезапускаем — PipeServer сам останавливает приложение.
+                    // Emergency captcha accepted: do not reapply protection or restart Watchdog
+                    // or UiAgent; PipeServer stops the application itself.
                     continue;
                 }
 
@@ -142,11 +153,12 @@ public sealed class Worker(
 
                 if (result.ShouldKillGames)
                 {
-                    // Активный период блокировки или уже истекший грейс — убиваем сразу.
-                    // Тик, на котором грейс только что закончился, дает игре 5 секунд на мягкое закрытие.
+                    // Active block period or already expired grace: kill immediately.
+                    // The tick on which grace (daily or block) just ended gives the game
+                    // 5 seconds for a soft close.
                     await processEnforcer.EnforceKill(
                         activeGames,
-                        immediate: result.IsCurrentlyBlocked || _graceExpired,
+                        immediate: (result.IsCurrentlyBlocked && !result.BlockGraceExpired) || _graceExpired,
                         pids => pipeServer.SendSoftCloseAsync(pids),
                         pids => pipeServer.SendMinimizeAsync(pids));
 
@@ -180,16 +192,16 @@ public sealed class Worker(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // normal shutdown
         }
         finally
         {
             gameDetector.GameProcessStarted -= OnGameProcessStarted;
+            updateService.StateChanged -= OnUpdateStateChanged;
 
             logger.LogInformation("Kasmilos Core stopping, saving state");
             stateStore.Save(policyEngine.State);
 
-#if DEV_KILLSWITCH
+#if DEBUG
             if (!_skipAgentShutdownOnExit)
             {
                 await pipeServer.SendShutdownAgentAsync();
@@ -202,9 +214,14 @@ public sealed class Worker(
         }
     }
 
+    private void OnUpdateStateChanged(UpdateStateSnapshot snapshot)
+    {
+        _ = pipeServer.BroadcastUpdateStateAsync(snapshot);
+    }
+
     /// <summary>
-    /// В боевом режиме: убирает устаревший флаг разблокировки и применяет самозащиту
-    /// (Service DACL, SCM recovery, NTFS ACL, задача-страховщик).
+    /// In production: clears a stale unlocking flag and applies self-protection
+    /// (service DACL, SCM recovery, NTFS ACL, guardian task).
     /// </summary>
     private void ApplyStartupSelfProtection()
     {
@@ -230,6 +247,7 @@ public sealed class Worker(
 
         try
         {
+            securityHardener.EnsureServiceParametersKey(LimiterConstants.CoreServiceName, locked: true);
             securityHardener.SetServiceProtection(LimiterConstants.CoreServiceName, locked: true);
             securityHardener.SetServiceProtection(LimiterConstants.WatchdogServiceName, locked: true);
             securityHardener.ConfigureServiceRecovery(LimiterConstants.CoreServiceName, enableAutoRestart: true);
@@ -247,8 +265,8 @@ public sealed class Worker(
     }
 
     /// <summary>
-    /// Истекли 48 часов обслуживания: сохраняем состояние, снимаем IFEO, полностью
-    /// разблокируем и останавливаем Watchdog, просим UiAgent завершиться и останавливаемся.
+    /// The 48-hour maintenance window expired: save state, clear IFEO, fully unlock and
+    /// stop Watchdog, ask UiAgent to exit, and stop.
     /// </summary>
     private async Task HandleMaintenanceUnlockAsync()
     {
@@ -264,16 +282,16 @@ public sealed class Worker(
         hostApplicationLifetime.StopApplication();
     }
 
-#if DEV_KILLSWITCH
+#if DEBUG
     /// <summary>
-    /// Дев-кнопка: мгновенно снимает защиту и останавливает службы, НЕ закрывая UiAgent.
+    /// Dev button: immediately removes protection and stops services without closing UiAgent.
     /// </summary>
     private async Task HandleDevForceStopAsync()
     {
         logger.LogWarning("Dev force-stop: disabling protection and stopping services");
         _unlockStarted = true;
 
-        // КРИТИЧНО: UiAgent должен остаться работать, поэтому finally не шлёт ShutdownAgent.
+        // UiAgent must stay alive, so the finally block skips ShutdownAgent.
         _skipAgentShutdownOnExit = true;
 
         stateStore.Save(policyEngine.State);
@@ -358,7 +376,7 @@ public sealed class Worker(
         {
             logger.LogWarning("Daily limit reached, {Grace:F0} seconds to save the game", policyEngine.State.GraceRemainingSeconds);
 
-            // Сразу сворачиваем все активные игры и показываем центральный баннер последней минуты.
+            // Minimize all active games right away and show the central final-minute banner.
             await pipeServer.SendAlertAsync(AlertKinds.Warn1Min, grace);
             await pipeServer.SendMinimizeAsync(activeGames.Select(g => g.Pid).ToList());
         }
@@ -388,13 +406,19 @@ public sealed class Worker(
     }
 
     /// <summary>
-    /// Новый игровой процесс: запоминаем путь, уведомляем UI о запуске
-    /// и, если действует жесткая блокировка, гасим немедленно.
+    /// New game process: remember its path, notify the UI on launch, and kill it
+    /// immediately if a hard block is active.
     /// </summary>
     private void OnGameProcessStarted(int pid, string path)
     {
         try
         {
+            if (LimiterConstants.IsAntiCheatProcess(path))
+            {
+                logger.LogDebug("Anti-cheat process ignored for hard block: PID={Pid} ({Path})", pid, path);
+                return;
+            }
+
             RememberGame(path);
 
             var gameName = Path.GetFileNameWithoutExtension(path);
@@ -408,7 +432,7 @@ public sealed class Worker(
                 return;
             }
 
-            var terminated = processEnforcer.KillImmediate(pid);
+            var terminated = processEnforcer.KillImmediate(pid, path);
             logger.LogWarning(
                 "Game started during hard block: PID={Pid} ({Path}), terminate {Result}",
                 pid,
@@ -427,6 +451,11 @@ public sealed class Worker(
 
     private void RememberGame(string path)
     {
+        if (LimiterConstants.IsAntiCheatProcess(path))
+        {
+            return;
+        }
+
         if (!policyEngine.RememberKnownExecutable(path))
         {
             return;
@@ -437,8 +466,8 @@ public sealed class Worker(
     }
 
     /// <summary>
-    /// Держит IFEO-перехват в соответствии с текущим статусом жесткой блокировки.
-    /// Ключи переписываются только при смене статуса или набора известных exe-файлов.
+    /// Keeps IFEO hooks in sync with the current hard-block status.
+    /// Keys are rewritten only when the status or the set of known executables changes.
     /// </summary>
     private void SyncIfeoHooks()
     {
@@ -450,33 +479,45 @@ public sealed class Worker(
             return (blocked, s.KnownGameExecutables.ToList());
         });
 
-        var signature = (hardBlocked ? "1|" : "0|")
-            + string.Join(';', knownExecutables.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+        var eligibleExecutables = knownExecutables
+            .Where(gameDetector.IsEligibleGameExecutable)
+            .ToList();
 
-        if (string.Equals(signature, _ifeoSyncSignature, StringComparison.Ordinal))
-        {
-            return;
-        }
+        var signature = (hardBlocked ? "1|" : "0|")
+            + string.Join(';', eligibleExecutables.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+        var signatureChanged = !string.Equals(signature, _ifeoSyncSignature, StringComparison.Ordinal);
 
         if (!hardBlocked)
         {
+            if (!signatureChanged)
+            {
+                return;
+            }
+
             _ifeoSyncSignature = signature;
             ifeoBlocker.RemoveAllHooks();
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        if (!signatureChanged && now - _lastIfeoForceSyncAt < IfeoForceSyncIntervalMs)
+        {
             return;
         }
 
         var uiAgentPath = ResolveUiAgentPath();
         if (uiAgentPath is null)
         {
-            // В dev-режиме перехватчика рядом нет: не падаем, повторяем на следующем тике.
+            // In dev mode there is no interceptor alongside; retry on the next tick instead of failing.
             return;
         }
 
         _ifeoSyncSignature = signature;
+        _lastIfeoForceSyncAt = now;
 
         try
         {
-            ifeoBlocker.SyncBlockedExecutables(knownExecutables, uiAgentPath, blockActive: true);
+            ifeoBlocker.SyncBlockedExecutables(eligibleExecutables, uiAgentPath, blockActive: true);
         }
         catch (Exception ex)
         {
@@ -511,8 +552,8 @@ public sealed class Worker(
     }
 
     /// <summary>
-    /// Следит, чтобы UiAgent работал в активной пользовательской сессии.
-    /// В консольном режиме разработки SessionLauncher не делает ничего.
+    /// Keeps UiAgent running in the active user session.
+    /// In a console dev run SessionLauncher is a no-op.
     /// </summary>
     private void EnsureUiAgentRunning()
     {

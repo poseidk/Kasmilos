@@ -29,7 +29,8 @@
 
     <!-- ===== Слот статуса ===== -->
     <sys:String x:Key="StatusInGame">В игре: {0}</sys:String>
-    <sys:String x:Key="StatusPeriodBlocked">Период блокировки активен до {0}. Запуск и продолжение игр запрещены.</sys:String>
+    <sys:String x:Key="StatusPeriodBlocked">Период блокировки активен до {0}</sys:String>
+    <sys:String x:Key="StatusPeriodBlockedCloseGame">Закройте текущую игру</sys:String>
     <sys:String x:Key="StatusDailyLimitExhausted">Игры заблокированы до {0} следующего дня.</sys:String>
     <sys:String x:Key="StatusTodayLabel">Сегодня:</sys:String>
     <sys:String x:Key="StatusTodayMore">+ ещё {0}</sys:String>
@@ -41,7 +42,7 @@
     <sys:String x:Key="LimitApplyButton">Применить</sys:String>
     <sys:String x:Key="LimitCurrentNone">Текущий лимит: -</sys:String>
     <sys:String x:Key="LimitCurrent">Текущий лимит: {0}</sys:String>
-    <sys:String x:Key="LimitCurrentOffline">Текущий лимит: {0} (оффлайн)</sys:String>
+    <sys:String x:Key="LimitCurrentOffline">Текущий лимит: {0}</sys:String>
     <sys:String x:Key="LimitPendingScheduled">Запланировано: через {0}</sys:String>
     <sys:String x:Key="LimitPendingCompact">({0} мин через {1})</sys:String>
     <sys:String x:Key="LimitPendingApplying">Запланировано: {0} - применяется.</sys:String>
@@ -51,8 +52,10 @@
     <sys:String x:Key="LimitAppliedPassive">Лимит изменен на {0} - применено сразу (passive).</sys:String>
     <sys:String x:Key="LimitIncreasePassive">Увеличение лимита до {0} вступит в силу {1}.</sys:String>
     <sys:String x:Key="LimitChangedPassive">Лимит изменен на {0} (passive).</sys:String>
-    <sys:String x:Key="LimitAppliedOffline">Лимит изменен на {0} - применено сразу (оффлайн).</sys:String>
+    <sys:String x:Key="LimitAppliedOffline">Лимит изменен на {0} - применено сразу.</sys:String>
     <sys:String x:Key="LimitRequestSent">Запрос на {0} отправлен в CoreService.</sys:String>
+    <sys:String x:Key="LimitPendingCancel">Отменить?</sys:String>
+    <sys:String x:Key="LimitPendingCancelFailed">Не удалось отменить отложенный лимит.</sys:String>
     <sys:String x:Key="ErrorNoServiceLimit">Нет связи с CoreService - лимит не изменен.</sys:String>
 
     <!-- ===== Подтверждение ===== -->
@@ -67,7 +70,7 @@
     <sys:String x:Key="ConfirmStart">Начало: {0}</sys:String>
     <sys:String x:Key="ConfirmEnd">Конец: {0}</sys:String>
     <sys:String x:Key="ConfirmDuration">Длительность: {0}</sys:String>
-    <sys:String x:Key="ConfirmOfflineNote">В оффлайн-режиме служба остановлена - блокировку можно снять сразу.</sys:String>
+    <sys:String x:Key="ConfirmOfflineNote">Служба остановлена - блокировку можно снять сразу.</sys:String>
     <sys:String x:Key="ConfirmOk">Подтвердить</sys:String>
 
     <!-- ===== Быстрая блокировка ===== -->
@@ -115,8 +118,8 @@
 
     <!-- ===== Правила снятия блокировок ===== -->
     <sys:String x:Key="BlockRuleInstant">Мгновенную блокировку нельзя снять до истечения времени.</sys:String>
-    <sys:String x:Key="BlockRuleTomorrow">Снятие возможно не позднее чем за 6 часов до начала.</sys:String>
-    <sys:String x:Key="BlockRuleDate">Снятие возможно не позднее чем за 24 часа до начала.</sys:String>
+    <sys:String x:Key="BlockRuleTomorrow">Снятие возможно не позднее чем за {0} ч до начала.</sys:String>
+    <sys:String x:Key="BlockRuleDate">Снятие возможно не позднее чем за {0} ч до начала.</sys:String>
 
     <!-- ===== Оверлей блокировки на дату ===== -->
     <sys:String x:Key="CustomBlockDateLabel">Дата</sys:String>
@@ -132,8 +135,27 @@
     <sys:String x:Key="SettingsTitle">Настройки</sys:String>
     <sys:String x:Key="SettingsTabNotifications">Уведомления</sys:String>
     <sys:String x:Key="SettingsTabFolders">Папки игр</sys:String>
-    <sys:String x:Key="SettingsTabUnlock">Разблокировка</sys:String>
+    <sys:String x:Key="SettingsTabUnlock">Ограничения</sys:String>
     <sys:String x:Key="SettingsTabUpdates">Обновления</sys:String>
+    <sys:String x:Key="SettingsModeSectionTitle">Режим защиты</sys:String>
+    <sys:String x:Key="SettingsModeSoft">Soft</sys:String>
+    <sys:String x:Key="SettingsModeHard">Hard</sys:String>
+    <sys:String x:Key="SettingsModeSwitchTooltip">Переключение режима защиты</sys:String>
+    <sys:String x:Key="SettingsModeHardLockedTooltip">В режиме Hard переключатель заблокирован</sys:String>
+    <sys:String x:Key="SettingsSoftSectionTitle">Параметры Soft</sys:String>
+    <sys:String x:Key="SettingsSoftResetHourLabel">Сброс суток</sys:String>
+    <sys:String x:Key="SettingsSoftUnlockDelayLabel">Снятие защиты</sys:String>
+    <sys:String x:Key="SettingsSoftGracePeriodLabel">Время на выход</sys:String>
+    <sys:String x:Key="SettingsHoursUnit">ч</sys:String>
+    <sys:String x:Key="SettingsMinutesUnit">мин</sys:String>
+    <sys:String x:Key="SettingsFrictionSectionTitle">Таймеры трения</sys:String>
+    <sys:String x:Key="SettingsFrictionLimitIncrease">Повышение лимита</sys:String>
+    <sys:String x:Key="SettingsFrictionScheduleWeakening">Ослабление расписания</sys:String>
+    <sys:String x:Key="SettingsFrictionBlockCancel">Отмена блокировки</sys:String>
+    <sys:String x:Key="SettingsPolicyReset">Сбросить</sys:String>
+    <sys:String x:Key="SettingsPolicyApplyErrorNoService">Нет связи с CoreService - настройки не применены.</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmPrompt">Точно?</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmYes">Да</sys:String>
     <sys:String x:Key="SettingsVolumeLabel">Громкость оповещений</sys:String>
     <sys:String x:Key="SettingsVolumeShort">Громкость</sys:String>
     <sys:String x:Key="SettingsVolumeTooltip">Громкость сигнала, шаг 5 %</sys:String>
@@ -156,23 +178,45 @@
     <sys:String x:Key="SettingsFoldersCustom">Дополнительные папки с играми</sys:String>
     <sys:String x:Key="SettingsFoldersEmpty">Дополнительных папок нет.</sys:String>
     <sys:String x:Key="SettingsFolderRemove">Удалить</sys:String>
-    <sys:String x:Key="SettingsMaintenanceTitle">Режим обслуживания (48 ч)</sys:String>
-    <sys:String x:Key="SettingsMaintenanceHint">Для обновления или удаления программы служба снимет защиту через 48 часов.</sys:String>
-    <sys:String x:Key="SettingsMaintenanceRequest">Запросить разблокировку (48ч)</sys:String>
+    <sys:String x:Key="SettingsMaintenanceTitle">Снятие защиты по таймеру</sys:String>
+    <sys:String x:Key="SettingsMaintenanceHint">В режиме Soft защита снимется автоматически по истечении выбранной задержки.</sys:String>
+    <sys:String x:Key="SettingsMaintenanceRequest">Запросить разблокировку</sys:String>
     <sys:String x:Key="SettingsMaintenanceCancel">Отменить запрос</sys:String>
-    <sys:String x:Key="SettingsEmergencyTitle">Экстренная разблокировка</sys:String>
+    <sys:String x:Key="SettingsEmergencyTitle">Разблокировка через капчу</sys:String>
     <sys:String x:Key="SettingsEmergencyHint">Потребуется ввести длинную фразу с картинки без ошибок.</sys:String>
-    <sys:String x:Key="SettingsEmergencyButton">Экстренная разблокировка (случайный текст)</sys:String>
+    <sys:String x:Key="SettingsEmergencyButton">Разблокировка через капчу</sys:String>
     <sys:String x:Key="SettingsUpdatesTitle">Обновления</sys:String>
     <sys:String x:Key="SettingsUpdatesCurrent">Текущая версия: {0}</sys:String>
     <sys:String x:Key="SettingsUpdatesHint">Проверка и установка обновлений появятся в следующих версиях Kasmilos.</sys:String>
+    <sys:String x:Key="SettingsUpdatesCheckButton">Проверить обновления</sys:String>
+    <sys:String x:Key="SettingsUpdatesActualPill">Актуальная</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedPill">Устарела</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpToDate">Установлена актуальная версия</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedNote">Доступна новая версия</sys:String>
+    <sys:String x:Key="SettingsUpdatesOptionalPill">Опционально</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalPill">Критическое</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpdateButton">Обновить</sys:String>
+    <sys:String x:Key="SettingsUpdatesVerifying">Проверка</sys:String>
+    <sys:String x:Key="SettingsUpdatesGameRunning">Закройте игру для установки обновления</sys:String>
+    <sys:String x:Key="SettingsUpdatesInfoTooltip">Список изменений</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalButtonTooltip">Доступно критическое обновление</sys:String>
+    <sys:String x:Key="SettingsUpdatesDevLabel">Состояния</sys:String>
+    <sys:String x:Key="SettingsUpdatesNoSummary">Описание изменений не указано</sys:String>
+    <sys:String x:Key="SettingsUpdatesCheckFailed">Не удалось проверить обновления. Проверьте подключение к интернету.</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpdateFailed">Не удалось обновить приложение. Повторите попытку позже.</sys:String>
+    <sys:String x:Key="SettingsUpdatesSignatureFailed">Не удалось проверить подпись манифеста обновления.</sys:String>
+    <sys:String x:Key="SettingsUpdatesManifestInvalid">Манифест обновления некорректен или не поддерживается.</sys:String>
+    <sys:String x:Key="SettingsUpdatesExperimentalWarning">{0} - экспериментальная сборка: возможны баги, рекомендуется не выставлять большие задержки снятия ограничений, а игровые лаунчеры временно могут определяться как игры.</sys:String>
+    <sys:String x:Key="ExperimentalVersionTooltip">Экспериментальная версия: возможны ошибки. Не рекомендуется выставлять слишком большие задержки снятия ограничений. Игровые лаунчеры временно могут определяться как игры.</sys:String>
+    <sys:String x:Key="SettingsUnlockExperimentalHintLine1">Experimental: не ставьте большие задержки</sys:String>
+    <sys:String x:Key="SettingsUnlockExperimentalHintLine2">Лаунчеры временно считаются играми</sys:String>
     <sys:String x:Key="SettingsFeedbackText">Заметил баг или есть идеи для улучшения? Напиши мне в</sys:String>
     <sys:String x:Key="SettingsFeedbackLink">Google Форму</sys:String>
     <sys:String x:Key="SettingsFeedbackUrl">https://forms.gle/rHNe7NSMatVCGdoK6</sys:String>
     <sys:String x:Key="SettingsCheckSound">Проверить звук</sys:String>
     <sys:String x:Key="SettingsAddFolder">Добавить папку</sys:String>
     <sys:String x:Key="SettingsSoundUnchecked">Звук еще не проверялся.</sys:String>
-    <sys:String x:Key="SettingsFolderRemovalHint">Удаление папки вступает в силу через 24 часа.</sys:String>
+    <sys:String x:Key="SettingsFolderRemovalHint">Удаление папки вступает в силу через {0} ч.</sys:String>
     <sys:String x:Key="SettingsNoDevices">Активные устройства вывода не найдены.</sys:String>
     <sys:String x:Key="SettingsSoundPlaying">Воспроизведение сигнала…</sys:String>
     <sys:String x:Key="SettingsSoundPlayed">Сигнал воспроизведен</sys:String>
@@ -186,11 +230,11 @@
     <sys:String x:Key="FolderAddedPassive">Папка добавлена: {0} (passive)</sys:String>
     <sys:String x:Key="FolderAdded">Папка добавлена: {0}</sys:String>
     <sys:String x:Key="ErrorNoServiceFolder">Нет связи с CoreService - папка не добавлена.</sys:String>
-    <sys:String x:Key="FolderRemovalPassive">Снятие папки вступит в силу через 24 часа ({0}, passive).</sys:String>
+    <sys:String x:Key="FolderRemovalPassive">Снятие папки вступит в силу через {0} ч ({1}, passive).</sys:String>
     <sys:String x:Key="FolderRemoved">Папка удалена: {0}</sys:String>
     <sys:String x:Key="ErrorNoServiceFolderRemoval">Нет связи с CoreService - снятие не запрошено.</sys:String>
-    <sys:String x:Key="FolderRemovalPending">Удаление вступит в силу через 24 часа после запроса.</sys:String>
-    <sys:String x:Key="FolderRemovalSent">Снятие папки вступит в силу через 24 часа.</sys:String>
+    <sys:String x:Key="FolderRemovalPending">Удаление вступит в силу через {0} ч после запроса.</sys:String>
+    <sys:String x:Key="FolderRemovalSent">Снятие папки вступит в силу через {0} ч.</sys:String>
     <sys:String x:Key="FolderRemovalOffline">Будет удалена сразу: служба остановлена.</sys:String>
     <sys:String x:Key="FolderRemovalApplying">Удаление применяется…</sys:String>
     <sys:String x:Key="FolderRemovalScheduled">Удаление запланировано через {0} ({1})</sys:String>
@@ -199,7 +243,7 @@
     <sys:String x:Key="UnlockRequestedPassive">Запрос принят (passive): защита снимется {0}.</sys:String>
     <sys:String x:Key="UnlockOffline">Служба остановлена: защита не действует, разблокировка не требуется.</sys:String>
     <sys:String x:Key="ErrorNoServiceUnlock">Нет связи с CoreService - запрос не отправлен.</sys:String>
-    <sys:String x:Key="UnlockRequested">Запрос принят: защита снимется через 48 часов.</sys:String>
+    <sys:String x:Key="UnlockRequested">Запрос принят: защита снимется через {0} ч.</sys:String>
     <sys:String x:Key="UnlockCancelledPassive">Запрос на разблокировку снят (passive).</sys:String>
     <sys:String x:Key="UnlockCancelledOffline">Запрос на разблокировку снят.</sys:String>
     <sys:String x:Key="UnlockCancelled">Запрос на разблокировку отменен.</sys:String>
@@ -207,7 +251,7 @@
     <sys:String x:Key="UnlockCountdown">Разблокировка через {0} (локально {1})</sys:String>
 
     <!-- ===== Случайный текст ===== -->
-    <sys:String x:Key="CaptchaTitle">Экстренная разблокировка</sys:String>
+    <sys:String x:Key="CaptchaTitle">Разблокировка через капчу</sys:String>
     <sys:String x:Key="CaptchaInstructions">Введите весь текст с картинки точно, символ за символом - с учётом регистра, пробелов и знаков препинания. Копирование и вставка отключены.</sys:String>
     <sys:String x:Key="CaptchaNewPhrase">Новая фраза</sys:String>
     <sys:String x:Key="CaptchaConfirm">Подтвердить разблокировку</sys:String>
@@ -216,7 +260,7 @@
     <sys:String x:Key="CaptchaProgressError">Совпадает: {0} / {1} символов · первая ошибка в позиции {2}</sys:String>
     <sys:String x:Key="CaptchaRequesting">Запрос фразы у CoreService…</sys:String>
     <sys:String x:Key="CaptchaSimulated">Фраза выдана симуляцией: введите текст с картинки.</sys:String>
-    <sys:String x:Key="CaptchaOffline">Служба остановлена - экстренная разблокировка недоступна.</sys:String>
+    <sys:String x:Key="CaptchaOffline">Служба остановлена - разблокировка через капчу недоступна.</sys:String>
     <sys:String x:Key="CaptchaNoService">Нет связи с CoreService - фраза не получена.</sys:String>
     <sys:String x:Key="CaptchaExpires">Фраза действует до {0}. Подтверждение принимается не раньше чем через {1} с после выдачи.</sys:String>
     <sys:String x:Key="CaptchaMinTyping">Подтверждение принимается не раньше чем через {0} с после выдачи.</sys:String>
@@ -227,7 +271,7 @@
     <sys:String x:Key="CaptchaPasteDisabled">Вставка текста отключена - введите фразу вручную.</sys:String>
     <sys:String x:Key="CaptchaCopyDisabled">Копирование и вставка отключены - введите фразу вручную.</sys:String>
 
-    <!-- ===== Оффлайн-состояние ===== -->
+    <!-- ===== Состояние при остановленной службе ===== -->
     <sys:String x:Key="ErrorSaveState">Не удалось сохранить состояние в state.bin (нет прав на C:\ProgramData\Kasmilos).</sys:String>
     <sys:String x:Key="ErrorMutateState">Не удалось изменить состояние: {0}</sys:String>
 
@@ -250,13 +294,13 @@
     <sys:String x:Key="BannerWarn15Title">Осталось 15 минут</sys:String>
     <sys:String x:Key="BannerWarn15Message">Сохраните прогресс и завершите текущий матч.</sys:String>
     <sys:String x:Key="BannerWarn5Title">Осталось 5 минут</sys:String>
-    <sys:String x:Key="BannerWarn5Message">Завершайте игру: после нуля начнется финальная минута.</sys:String>
-    <sys:String x:Key="BannerFinalMinuteTitle">Осталась последняя минута</sys:String>
+    <sys:String x:Key="BannerWarn5Message">Завершайте игру: после нуля начнется финальный отсчет ({0} мин).</sys:String>
+    <sys:String x:Key="BannerFinalMinuteTitle">Осталось {0} мин</sys:String>
     <sys:String x:Key="BannerFinalMinuteMessage">Сохраните прогресс - по окончании отсчета игра будет остановлена.</sys:String>
     <sys:String x:Key="BannerFinalMinuteHint">Клавиатура и мышь не продлевают время.</sys:String>
     <sys:String x:Key="BannerLimitTitle">На сегодня время закончилось</sys:String>
-    <sys:String x:Key="BannerLimitMessage">Игровое время исчерпано - запуск игр заблокирован до 07:00.
-Увеличение лимита вступает в силу через 48 часов.</sys:String>
+    <sys:String x:Key="BannerLimitMessage">Игровое время исчерпано - запуск игр заблокирован до {0}.
+Увеличение лимита вступает в силу через {1} ч.</sys:String>
     <sys:String x:Key="BannerCountdown">Осталось {0} сек</sys:String>
     <sys:String x:Key="BannerBlockedMessage">Действует период блокировки из календаря запретов.</sys:String>
     <sys:String x:Key="BannerBlockedHint">Блокировка действует до {0}. Снятие разрешено только заранее.</sys:String>
@@ -271,6 +315,8 @@
 
     <!-- ===== Топливная шкала ===== -->
     <sys:String x:Key="GaugeSummary">Осталось сегодня до {0}:00</sys:String>
+    <sys:String x:Key="GaugeSummaryBlocked">До конца блокировки: {0}</sys:String>
+    <sys:String x:Key="GaugeSummaryBlockGrace">На закрытие игры осталось</sys:String>
     <sys:String x:Key="GaugeNoData">Нет данных</sys:String>
 
     <!-- ===== Расписание и блокировки: модальное окно ===== -->
@@ -302,13 +348,13 @@
     <sys:String x:Key="ScheduleHintImmediate">Изменение применится сразу: защита усиливается.</sys:String>
     <sys:String x:Key="ScheduleHintGrace">Правило создано недавно: изменение применится сразу.</sys:String>
     <sys:String x:Key="ScheduleHintOffline">Служба остановлена: изменение сохранится и применится сразу.</sys:String>
-    <sys:String x:Key="ScheduleHintDelayed">Ослабление защиты применится через 24 часа.</sys:String>
+    <sys:String x:Key="ScheduleHintDelayed">Ослабление защиты применится через {0} ч.</sys:String>
     <sys:String x:Key="ScheduleHintDuplicate">Такое правило уже существует.</sys:String>
     <sys:String x:Key="ScheduleBlockTomorrowAt">Заблокировать завтра ({0}-{1})</sys:String>
     <sys:String x:Key="SchedulePickDate">+ Выбрать дату</sys:String>
     <sys:String x:Key="ScheduleOneOffActive">Активна сейчас · до {0}</sys:String>
     <sys:String x:Key="ScheduleOneOffCountdown">Через {0} · снять можно ещё {1}</sys:String>
-    <sys:String x:Key="ScheduleOneOffCountdownOffline">Через {0} · в оффлайне снять можно сразу</sys:String>
+    <sys:String x:Key="ScheduleOneOffCountdownOffline">Через {0} · снять можно сразу</sys:String>
     <sys:String x:Key="ScheduleOneOffClosed">Через {0} · окно отмены закрыто</sys:String>
     <sys:String x:Key="ScheduleOneOffRemove">Снять</sys:String>
     <sys:String x:Key="ScheduleOneOffLockTooltip">Окно отмены закрыто: до начала осталось меньше допустимого срока.</sys:String>
@@ -322,6 +368,32 @@
     <sys:String x:Key="CustomBlockPresetEvening">Вечер 18:00-23:00</sys:String>
     <sys:String x:Key="CustomBlockCancelUntil">Отмена доступна до {0}</sys:String>
     <sys:String x:Key="CustomBlockCancelWarning">Отменить после подтверждения будет нельзя</sys:String>
+
+    <!-- ===== Обучение (spotlight-тур) ===== -->
+    <sys:String x:Key="OnboardingNext">Далее</sys:String>
+    <sys:String x:Key="OnboardingFinish">Готово</sys:String>
+    <sys:String x:Key="OnboardingSkip">Пропустить</sys:String>
+    <sys:String x:Key="OnboardingDevStart">Запустить обучение</sys:String>
+    <sys:String x:Key="OnboardingStep1Title">Статус и дневной лимит</sys:String>
+    <sys:String x:Key="OnboardingStep1Body">Наведите курсор на полосу прогресса, чтобы скрыть плитки и увидеть детальную сводку за сегодня. Суточный лимит задается здесь же: уменьшить его можно сразу, а увеличение сработает только после таймера ожидания.</sys:String>
+    <sys:String x:Key="OnboardingStep21Title">Расписание и блокировки</sys:String>
+    <sys:String x:Key="OnboardingStep21Body">Здесь сразу видны действующие регулярные интервалы и очередь разовых блокировок - состояние обновляется в реальном времени.</sys:String>
+    <sys:String x:Key="OnboardingStep22Title">Регулярное расписание</sys:String>
+    <sys:String x:Key="OnboardingStep22Body">Задайте повторяющиеся запретные периоды отдельно для будней и выходных. При активной защите ослабить расписание мгновенно не получится.</sys:String>
+    <sys:String x:Key="OnboardingStep23Title">Разовые блокировки</sys:String>
+    <sys:String x:Key="OnboardingStep23Body">Разовые блокировки подходят для дедлайнов, сессии или важных дней. Запланированные интервалы выстраиваются в очередь и срабатывают автоматически.</sys:String>
+    <sys:String x:Key="OnboardingStep31Title">Устройства вывода и громкость</sys:String>
+    <sys:String x:Key="OnboardingStep31Body">Выберите основное устройство и наушники для звуковых предупреждений. Громкость оповещений настраивается здесь же в правом верхнем углу.</sys:String>
+    <sys:String x:Key="OnboardingStep32Title">Проверка оповещений</sys:String>
+    <sys:String x:Key="OnboardingStep32Body">Проверьте заранее, как выглядят всплывающие предупреждения и звучит сигнал перед концом лимита или стартом блокировки, чтобы спокойно сохранять игру.</sys:String>
+    <sys:String x:Key="OnboardingStep41Title">Режимы Soft и Hard</sys:String>
+    <sys:String x:Key="OnboardingStep41Body">Переключатель задает строгость защиты: Soft допускает снятие по таймеру и гибкие параметры, а Hard фиксирует их, и снять его можно только разблокировкой через капчу.</sys:String>
+    <sys:String x:Key="OnboardingStep42Title">Параметры и таймеры трения</sys:String>
+    <sys:String x:Key="OnboardingStep42Body">Справа задаются параметры Soft (сброс суток, задержка снятия, время на выход) и таймеры трения. Пока защита выключена, изменения применяются сразу.</sys:String>
+    <sys:String x:Key="OnboardingStep43Title">Способы снятия защиты</sys:String>
+    <sys:String x:Key="OnboardingStep43Body">Слева расположены способы отключения защиты: плановый таймер (работает только в Soft) и разблокировка через капчу.</sys:String>
+    <sys:String x:Key="OnboardingStep5Title">Запуск защиты</sys:String>
+    <sys:String x:Key="OnboardingStep5Body">Когда параметры выставлены, активируйте защиту здесь. Kasmilos свернется в трей и продолжит автономно следить за лимитами даже после перезагрузки ПК.</sys:String>
 
 
 </ResourceDictionary>

@@ -15,6 +15,12 @@ public sealed class TrustedClock(ILogger<TrustedClock> logger)
     private const long NtpEpochOffsetSeconds = 2_208_988_800L; // 1900-01-01 -> 1970-01-01
 
     private static readonly TimeSpan ServerTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan StartupFastRetryInterval = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan StartupFastWindow = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RegularResyncInterval = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan MaxNtpRollback = TimeSpan.FromSeconds(15);
+    private static readonly DateTimeOffset MinValidNtpUtc = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset MaxValidNtpUtc = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] NtpServers =
     [
@@ -25,9 +31,56 @@ public sealed class TrustedClock(ILogger<TrustedClock> logger)
 
     private readonly object _gate = new();
 
+    private bool _hasMonotonicAnchor;
+    private DateTimeOffset _monotonicBaseUtc;
+    private DateTimeOffset _lastVerifiedUtc;
+    private long _monotonicBaseTick;
+    private long _startupAnchorTick = -1;
+
     public bool IsNtpVerified { get; private set; }
     public DateTimeOffset? NtpUtc { get; private set; }
     public long TickAnchor { get; private set; }
+
+    /// <summary>
+    /// Инициализирует монотонный якорь до первого валидного ответа NTP после старта службы.
+    /// База — <c>max(DateTimeOffset.UtcNow, LastVerifiedUtc)</c>, дальнейшее время считается
+    /// прибавлением дельты <see cref="Environment.TickCount64"/>.
+    /// </summary>
+    public void InitializeMonotonicAnchor(DateTimeOffset lastVerifiedUtc)
+    {
+        lock (_gate)
+        {
+            var systemNow = DateTimeOffset.UtcNow;
+            _lastVerifiedUtc = lastVerifiedUtc;
+            _monotonicBaseUtc = lastVerifiedUtc > systemNow ? lastVerifiedUtc : systemNow;
+            _monotonicBaseTick = Environment.TickCount64;
+            _startupAnchorTick = _monotonicBaseTick;
+            _hasMonotonicAnchor = true;
+        }
+    }
+
+    /// <summary>
+    /// Интервал до следующей попытки NTP: каждые 12 секунд в первые 2 минуты после старта
+    /// службы, пока нет валидного ответа, затем штатные 15 минут.
+    /// </summary>
+    public TimeSpan GetNextSyncDelay()
+    {
+        lock (_gate)
+        {
+            if (!IsNtpVerified)
+            {
+                var now = Environment.TickCount64;
+                var inFastWindow = _startupAnchorTick < 0
+                    || now - _startupAnchorTick < (long)StartupFastWindow.TotalMilliseconds;
+                if (inFastWindow)
+                {
+                    return StartupFastRetryInterval;
+                }
+            }
+
+            return RegularResyncInterval;
+        }
+    }
 
     /// <summary>
     /// Пробует NTP-серверы по очереди. Возвращает true, если хотя бы один ответил.
@@ -52,7 +105,15 @@ public sealed class TrustedClock(ILogger<TrustedClock> logger)
 
                 lock (_gate)
                 {
+                    if (!IsAcceptableNtpResponseLocked(utc.Value, out var rejectReason))
+                    {
+                        logger.LogWarning(
+                            "NTP sync with {Server} rejected: {Reason}", server, rejectReason);
+                        continue;
+                    }
+
                     NtpUtc = utc.Value;
+                    _lastVerifiedUtc = utc.Value;
                     TickAnchor = Environment.TickCount64;
                     IsNtpVerified = true;
                 }
@@ -78,14 +139,55 @@ public sealed class TrustedClock(ILogger<TrustedClock> logger)
     {
         lock (_gate)
         {
-            if (IsNtpVerified && NtpUtc is { } ntpUtc)
-            {
-                var elapsed = Environment.TickCount64 - TickAnchor;
-                return ntpUtc + TimeSpan.FromMilliseconds(elapsed);
-            }
+            return GetTrustedUtcNowLocked();
+        }
+    }
+
+    private DateTimeOffset GetTrustedUtcNowLocked()
+    {
+        if (IsNtpVerified && NtpUtc is { } ntpUtc)
+        {
+            var elapsed = Environment.TickCount64 - TickAnchor;
+            return ntpUtc + TimeSpan.FromMilliseconds(elapsed);
+        }
+
+        if (_hasMonotonicAnchor)
+        {
+            var elapsed = Environment.TickCount64 - _monotonicBaseTick;
+            return _monotonicBaseUtc + TimeSpan.FromMilliseconds(elapsed);
         }
 
         return DateTimeOffset.UtcNow;
+    }
+
+    private bool IsAcceptableNtpResponseLocked(DateTimeOffset utc, out string reason)
+    {
+        if (utc < MinValidNtpUtc || utc > MaxValidNtpUtc)
+        {
+            reason = $"timestamp {utc:O} is outside supported range";
+            return false;
+        }
+
+        if (!IsNtpVerified)
+        {
+            if (_lastVerifiedUtc != default && utc < _lastVerifiedUtc)
+            {
+                reason = $"timestamp {utc:O} is earlier than last verified anchor {_lastVerifiedUtc:O}";
+                return false;
+            }
+        }
+        else
+        {
+            var trustedNow = GetTrustedUtcNowLocked();
+            if (utc < trustedNow - MaxNtpRollback)
+            {
+                reason = $"timestamp {utc:O} rolls trusted time {trustedNow:O} back by more than {MaxNtpRollback.TotalSeconds:0}s";
+                return false;
+            }
+        }
+
+        reason = string.Empty;
+        return true;
     }
 
     private static async Task<DateTimeOffset?> QueryNtpAsync(string host, CancellationToken ct)

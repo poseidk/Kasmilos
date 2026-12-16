@@ -1,8 +1,8 @@
 namespace Kasmilos.Shared;
 
 /// <summary>
-/// Общие константы локализации. Строковые коды языков и путь к ключу реестра,
-/// через который Kasmilos.Setup передает выбранный при установке язык в Kasmilos.UiAgent.
+/// Shared localization constants: language codes and the registry key
+/// through which Kasmilos.Setup passes the install-time language to Kasmilos.UiAgent.
 /// </summary>
 public static class LanguageConstants
 {
@@ -10,9 +10,9 @@ public static class LanguageConstants
     public const string English = "en";
     public const string Chinese = "zh";
 
-    /// <summary>Ключ реестра HKLM, в котором Setup сохраняет выбранный при установке язык.</summary>
+    /// <summary>HKLM key where Setup stores the language selected at install time.</summary>
     public const string RegistryKeyPath = @"SOFTWARE\Kasmilos";
 
-    /// <summary>Параметр REG_SZ внутри <see cref="RegistryKeyPath"/> с кодом языка.</summary>
+    /// <summary>REG_SZ value under <see cref="RegistryKeyPath"/> holding the language code.</summary>
     public const string RegistryValueName = "Language";
 }

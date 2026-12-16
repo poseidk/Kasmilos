@@ -1,16 +1,18 @@
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Kasmilos.Shared;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace Kasmilos.Core.Services;
 
 /// <summary>
-/// NDJSON-сервер именованного канала для UiAgent.
-/// Держит одно активное соединение; при отключении клиента снова ждет подключения,
-/// поэтому перезапуск UiAgent не требует перезапуска службы.
+/// NDJSON named pipe server for UiAgent.
+/// Keeps one active connection and waits again on disconnect, so restarting UiAgent
+/// does not require restarting the service.
 /// </summary>
 public sealed class PipeServer(
     ILogger<PipeServer> logger,
@@ -22,39 +24,47 @@ public sealed class PipeServer(
     EmergencyChallengeService emergencyChallenges,
     IfeoBlocker ifeoBlocker,
     SecurityHardener securityHardener,
+    UpdateService updateService,
     IHostApplicationLifetime hostApplicationLifetime) : IAsyncDisposable
 {
     private static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ShutdownSendTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan ManualUpdateCheckCooldown = TimeSpan.FromSeconds(15);
     private static readonly long HeartbeatFreshnessMs = LimiterConstants.HeartbeatFreshnessSeconds * 1000L;
 
+    private const int MaxLineLengthChars = 64 * 1024;
+    private const int MaxConcurrentClients = 16;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const string UiAgentExecutableName = "Kasmilos.UiAgent.exe";
+
     private readonly object _clientGate = new();
+    private long _lastManualUpdateCheckTick = long.MinValue;
 
     private CancellationTokenSource? _runCts;
     private Task? _acceptLoop;
 
-    // Служба держит несколько коротких соединений (UiAgent + одноразовые --blocked),
-    // поэтому предупреждения рассылаются всем активным сессиям.
+    // The service holds several short-lived connections (UiAgent + one-shot --blocked),
+    // so alerts are broadcast to all active sessions.
     private readonly List<ClientSession> _sessions = [];
     private long _lastHeartbeatTick = long.MinValue;
     private bool _heartbeatAfk;
 
-#if DEV_KILLSWITCH
+#if DEBUG
     private int _devForceStopRequested;
 #endif
 
     private int _emergencyUnlockStarted;
 
     /// <summary>
-    /// true после принятия экстренной капчи: Worker не переустанавливает защиту
-    /// и не перезапускает UiAgent, пока служба штатно останавливается.
+    /// True after the emergency captcha is accepted: Worker does not reapply protection
+    /// or restart UiAgent while the service shuts down cleanly.
     /// </summary>
     public bool IsUnlockStarted => Volatile.Read(ref _emergencyUnlockStarted) == 1;
 
     /// <summary>
-    /// true только если клиент подключен, heartbeat свежий (≤ 5 c) и в нем IsAfk == true.
-    /// Любое сомнение трактуется как «не AFK» (fail-closed: игра считается активной).
+    /// True only if a client is connected, its heartbeat is fresh (≤ 5 s), and it reports
+    /// IsAfk == true. Any doubt counts as not AFK (fail-closed: the game counts as active).
     /// </summary>
     public bool IsClientAfk()
     {
@@ -115,7 +125,6 @@ public sealed class PipeServer(
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
             {
-                // normal shutdown
             }
         }
 
@@ -124,7 +133,7 @@ public sealed class PipeServer(
     }
 
     /// <summary>
-    /// Рассылает AlertEvent активным клиентам. Если клиентов нет — сообщение отбрасывается.
+    /// Broadcasts AlertEvent to active clients. The message is dropped if there are none.
     /// </summary>
     public async Task SendAlertAsync(
         string kind,
@@ -143,17 +152,17 @@ public sealed class PipeServer(
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Просит UiAgent отправить WM_CLOSE окнам указанных процессов.</summary>
+    /// <summary>Asks UiAgent to send WM_CLOSE to windows of the given processes.</summary>
     public Task SendSoftCloseAsync(IReadOnlyCollection<int> pids, CancellationToken ct = default) =>
         SendPidCommandAsync(PipeMessageTypes.SoftClosePids, pids, ct);
 
-    /// <summary>Просит UiAgent свернуть окна указанных процессов (фолбэк для защищенных античитом игр).</summary>
+    /// <summary>Asks UiAgent to minimize windows of the given processes (fallback for anti-cheat protected games).</summary>
     public Task SendMinimizeAsync(IReadOnlyCollection<int> pids, CancellationToken ct = default) =>
         SendPidCommandAsync(PipeMessageTypes.MinimizePids, pids, ct);
 
     /// <summary>
-    /// Просит UiAgent штатно завершиться при плановой остановке службы.
-    /// Короткий таймаут: остановка службы не должна ждать клиента.
+    /// Asks UiAgent to exit cleanly during a planned service stop.
+    /// Short timeout: the service stop must not wait on the client.
     /// </summary>
     public async Task SendShutdownAgentAsync()
     {
@@ -177,10 +186,10 @@ public sealed class PipeServer(
         }
     }
 
-#if DEV_KILLSWITCH
+#if DEBUG
     /// <summary>
-    /// true ровно один раз после получения DevForceStopServices от UiAgent.
-    /// Worker забирает флаг и выполняет мгновенную остановку.
+    /// True exactly once after receiving DevForceStopServices from UiAgent.
+    /// Worker consumes the flag and performs an immediate stop.
     /// </summary>
     public bool ConsumeDevForceStopRequest() =>
         Interlocked.Exchange(ref _devForceStopRequested, 0) == 1;
@@ -222,10 +231,31 @@ public sealed class PipeServer(
                 continue;
             }
 
+            if (IsProductionService() && !IsExpectedUiAgentClient(stream))
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            int activeClients;
+            lock (_clientGate)
+            {
+                activeClients = _sessions.Count;
+            }
+
+            if (activeClients >= MaxConcurrentClients)
+            {
+                logger.LogWarning(
+                    "Rejected pipe client: active connection limit reached ({Count}/{Max})",
+                    activeClients, MaxConcurrentClients);
+                await stream.DisposeAsync().ConfigureAwait(false);
+                continue;
+            }
+
             logger.LogInformation("Client connected to pipe '{PipeName}'", LimiterConstants.PipeName);
 
-            // Соединения обрабатываются параллельно: короткое подключение --blocked
-            // не должно блокировать основной канал UiAgent.
+            // Connections are handled in parallel so a short --blocked connection
+            // cannot block the main UiAgent channel.
             _ = RunConnectionTaskAsync(stream, ct);
         }
     }
@@ -238,7 +268,6 @@ public sealed class PipeServer(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // normal shutdown
         }
         catch (Exception ex)
         {
@@ -270,9 +299,10 @@ public sealed class PipeServer(
             while (!ct.IsCancellationRequested)
             {
                 string? line;
+                bool tooLong;
                 try
                 {
-                    line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                    (line, tooLong) = await ReadLineLimitedAsync(reader, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -280,6 +310,13 @@ public sealed class PipeServer(
                 }
                 catch (Exception ex) when (ex is IOException or ObjectDisposedException)
                 {
+                    break;
+                }
+
+                if (tooLong)
+                {
+                    logger.LogWarning(
+                        "Pipe client sent a line exceeding {Limit} characters; closing connection", MaxLineLengthChars);
                     break;
                 }
 
@@ -301,7 +338,7 @@ public sealed class PipeServer(
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
             {
-                // connection closed while sending snapshots
+                // Connection closed while sending snapshots.
             }
 
             lock (_clientGate)
@@ -330,7 +367,6 @@ public sealed class PipeServer(
         }
         catch (OperationCanceledException)
         {
-            // normal shutdown / client disconnect
         }
     }
 
@@ -372,13 +408,46 @@ public sealed class PipeServer(
             case PipeMessageTypes.GetSnapshot:
                 break;
 
+            case PipeMessageTypes.GetUpdateState:
+                await session.SendAsync(new ServerMessage
+                {
+                    Type = PipeMessageTypes.UpdateState,
+                    Update = updateService.GetState()
+                }, ct).ConfigureAwait(false);
+                return;
+
+            case PipeMessageTypes.CheckUpdates:
+                var manualCheck = message.Manual ?? true;
+                if (manualCheck && !TryAcquireManualUpdateCheck())
+                {
+                    logger.LogWarning(
+                        "Manual update check ignored: cooldown of {Seconds}s active", ManualUpdateCheckCooldown.TotalSeconds);
+                }
+                else
+                {
+                    _ = updateService.CheckForUpdatesAsync(manualCheck);
+                }
+
+                await session.SendAsync(new ServerMessage
+                {
+                    Type = PipeMessageTypes.UpdateState,
+                    Update = updateService.GetState()
+                }, ct).ConfigureAwait(false);
+                return;
+
+            case PipeMessageTypes.StartUpdate:
+                updateService.RequestUserUpdate();
+                await session.SendAsync(new ServerMessage
+                {
+                    Type = PipeMessageTypes.UpdateState,
+                    Update = updateService.GetState()
+                }, ct).ConfigureAwait(false);
+                return;
+
+#if DEBUG
             case PipeMessageTypes.DevForceStopServices:
-#if DEV_KILLSWITCH
                 Interlocked.Exchange(ref _devForceStopRequested, 1);
                 logger.LogWarning("Dev force-stop requested from UiAgent");
-                return;
-#else
-                logger.LogDebug("DevForceStopServices ignored (DEV_KILLSWITCH disabled)");
                 return;
 #endif
 
@@ -401,6 +470,8 @@ public sealed class PipeServer(
             case PipeMessageTypes.RemoveGameFolder:
             case PipeMessageTypes.RequestMaintenance:
             case PipeMessageTypes.CancelMaintenance:
+            case PipeMessageTypes.UpdateProtectionPolicy:
+            case PipeMessageTypes.CancelPendingLimit:
             case PipeMessageTypes.AddRecurringRule:
             case PipeMessageTypes.UpdateRecurringRule:
             case PipeMessageTypes.ToggleRecurringRule:
@@ -428,8 +499,8 @@ public sealed class PipeServer(
     }
 
     /// <summary>
-    /// Перехваченный IFEO-запуск: сообщаем подключенному UiAgent, почему игру не пустили.
-    /// Отправитель — короткоживущий процесс-заглушка, который сразу завершается.
+    /// Intercepted IFEO launch: tell the connected UiAgent why the game was blocked.
+    /// The sender is a short-lived stub process that exits immediately.
     /// </summary>
     private async Task HandleBlockedLaunchAttemptAsync(string? executablePath, CancellationToken ct)
     {
@@ -448,7 +519,7 @@ public sealed class PipeServer(
     }
 
     /// <summary>
-    /// Выдает новую фразу капчи. Предыдущая активная задача при этом перестает действовать.
+    /// Issues a new captcha phrase, invalidating the previous active challenge.
     /// </summary>
     private async Task IssueEmergencyChallengeAsync(ClientSession session, CancellationToken ct)
     {
@@ -477,8 +548,8 @@ public sealed class PipeServer(
     }
 
     /// <summary>
-    /// Проверяет ответ капчи. При успехе снимает защиту, останавливает Watchdog,
-    /// просит UiAgent завершиться (иначе он держит файлы в Program Files) и останавливает службу.
+    /// Validates the captcha answer. On success it removes protection, stops Watchdog,
+    /// asks UiAgent to exit (otherwise it holds files in Program Files), and stops the service.
     /// </summary>
     private async Task HandleEmergencySubmitAsync(
         ClientSession session, Guid? challengeId, string? answer, CancellationToken ct)
@@ -503,7 +574,7 @@ public sealed class PipeServer(
 
         if (Interlocked.Exchange(ref _emergencyUnlockStarted, 1) == 1)
         {
-            // Повторная отправка уже после принятой капчи: служба и так останавливается.
+            // Resubmission after the captcha was accepted: the service is stopping anyway.
             await session.SendAsync(EmergencyResultMessage(true, EmergencyChallengeMessages.Accepted), ct)
                 .ConfigureAwait(false);
             return;
@@ -517,7 +588,7 @@ public sealed class PipeServer(
         ifeoBlocker.RemoveAllHooks();
 
         await securityHardener.ExecuteFullUnlockAndStopAsync(stopWatchdog: true, logger).ConfigureAwait(false);
-        // Даем пользователю увидеть итоговый статус, затем закрываем UiAgent и останавливаемся.
+        // Let the user see the final status, then close UiAgent and stop.
         await Task.Delay(1500).ConfigureAwait(false);
         await SendShutdownAgentAsync().ConfigureAwait(false);
         hostApplicationLifetime.StopApplication();
@@ -539,6 +610,13 @@ public sealed class PipeServer(
 
         return BroadcastAsync(new ServerMessage { Type = type, Pids = pids.ToList() }, ct);
     }
+
+    public Task BroadcastUpdateStateAsync(UpdateStateSnapshot snapshot, CancellationToken ct = default) =>
+        BroadcastAsync(new ServerMessage
+        {
+            Type = PipeMessageTypes.UpdateState,
+            Update = snapshot
+        }, ct);
 
     private async Task BroadcastAsync(ServerMessage message, CancellationToken ct)
     {
@@ -590,10 +668,31 @@ public sealed class PipeServer(
 
                 break;
 
+            case PipeMessageTypes.UpdateProtectionPolicy:
+                if (!policyEngine.UpdateProtectionPolicy(
+                        message.ProtectionMode,
+                        message.LimitIncreaseDelayHours,
+                        message.ScheduleWeakeningDelayHours,
+                        message.BlockCancelCutoffHours,
+                        message.ResetHourLocal,
+                        message.SoftUnlockDelayHours,
+                        message.GracePeriodMinutes,
+                        out var policyReason))
+                {
+                    return policyReason;
+                }
+
+                break;
+
+            case PipeMessageTypes.CancelPendingLimit:
+                policyEngine.CancelPendingLimit();
+                break;
+
             case PipeMessageTypes.UnblockPeriod:
                 if (message.PeriodId is { } unblockPeriodId)
                 {
-                    if (!policyEngine.TryCancelBlockPeriod(unblockPeriodId, nowUtc, out var reason))
+                    if (!policyEngine.TryCancelBlockPeriod(
+                            unblockPeriodId, nowUtc, clock.IsNtpVerified, out var reason))
                     {
                         return reason;
                     }
@@ -631,7 +730,11 @@ public sealed class PipeServer(
                 break;
 
             case PipeMessageTypes.RequestMaintenance:
-                policyEngine.RequestMaintenance(nowUtc);
+                if (!policyEngine.TryRequestMaintenance(nowUtc, out var maintenanceReason))
+                {
+                    return maintenanceReason;
+                }
+
                 break;
 
             case PipeMessageTypes.CancelMaintenance:
@@ -714,10 +817,18 @@ public sealed class PipeServer(
             s.DailyLimitMinutes,
             s.PlayedSecondsToday,
             s.GraceRemainingSeconds,
+            s.BlockGraceRemainingSeconds,
             s.CurrentGameDay,
             s.PendingLimitMinutes,
             s.PendingLimitApplyAtUtc,
             s.MaintenanceUnlockAtUtc,
+            s.ProtectionMode,
+            s.LimitIncreaseDelayHours,
+            s.ScheduleWeakeningDelayHours,
+            s.BlockCancelCutoffHours,
+            s.ResetHourLocal,
+            s.SoftUnlockDelayHours,
+            s.GracePeriodMinutes,
             CurrentBlockEndsAtUtc = PolicyEngine.GetActiveBlockEndsAt(s, nowUtc),
             BlockedPeriods = s.BlockedPeriods.ToList(),
             RecurringRules = s.RecurringRules.ToList(),
@@ -744,12 +855,23 @@ public sealed class PipeServer(
             PlayedSecondsToday = state.PlayedSecondsToday,
             RemainingSeconds = Math.Max(0, state.DailyLimitMinutes * 60.0 - state.PlayedSecondsToday),
             GraceRemainingSeconds = Math.Max(0, state.GraceRemainingSeconds),
+            BlockGraceRemainingSeconds = state.CurrentBlockEndsAtUtc is not null
+                ? Math.Max(0, state.BlockGraceRemainingSeconds)
+                : 0,
+            IsBlockGraceActive = state.CurrentBlockEndsAtUtc is not null && state.BlockGraceRemainingSeconds > 0,
             IsCurrentlyBlocked = state.CurrentBlockEndsAtUtc is not null,
             CurrentBlockEndsAtUtc = state.CurrentBlockEndsAtUtc,
             CurrentGameDay = state.CurrentGameDay,
             IsNtpVerified = clock.IsNtpVerified,
             IsAfk = isAfk,
             ActiveGames = activeGames.Select(g => g.Path).ToList(),
+            ProtectionMode = state.ProtectionMode,
+            LimitIncreaseDelayHours = state.LimitIncreaseDelayHours,
+            ScheduleWeakeningDelayHours = state.ScheduleWeakeningDelayHours,
+            BlockCancelCutoffHours = state.BlockCancelCutoffHours,
+            ResetHourLocal = state.ResetHourLocal,
+            SoftUnlockDelayHours = state.SoftUnlockDelayHours,
+            GracePeriodMinutes = state.GracePeriodMinutes,
             PrimaryActiveGame = session.Game,
             ActiveSessionSeconds = session.Seconds,
             TodayGameUsage = state.TodayGameUsage,
@@ -760,7 +882,8 @@ public sealed class PipeServer(
             BuiltInGameRoots = gameDetector.BuiltInRoots.ToList(),
             CustomGameRoots = state.CustomGameRoots,
             PendingFolderRemovals = state.PendingFolderRemovals,
-            MaintenanceUnlockAtUtc = state.MaintenanceUnlockAtUtc
+            MaintenanceUnlockAtUtc = state.MaintenanceUnlockAtUtc,
+            Update = updateService.GetState()
         };
     }
 
@@ -778,7 +901,7 @@ public sealed class PipeServer(
             PipeAccessRights.FullControl,
             AccessControlType.Allow));
 
-        // Неповышенный UiAgent должен подключаться к службе, запущенной от SYSTEM/администратора
+        // An unelevated UiAgent must be able to connect to a service running as SYSTEM/administrator.
         security.AddAccessRule(new PipeAccessRule(
             new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
             PipeAccessRights.ReadWrite,
@@ -795,6 +918,126 @@ public sealed class PipeServer(
             security);
     }
 
+    private static async Task<(string? Line, bool TooLong)> ReadLineLimitedAsync(
+        StreamReader reader, CancellationToken ct)
+    {
+        var builder = new StringBuilder();
+        var single = new char[1];
+
+        while (true)
+        {
+            var read = await reader.ReadAsync(single.AsMemory(0, 1), ct).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return builder.Length == 0 ? (null, false) : (builder.ToString(), false);
+            }
+
+            var c = single[0];
+            if (c == '\n')
+            {
+                if (builder.Length > 0 && builder[^1] == '\r')
+                {
+                    builder.Length--;
+                }
+
+                return (builder.ToString(), false);
+            }
+
+            if (builder.Length >= MaxLineLengthChars)
+            {
+                return (null, true);
+            }
+
+            builder.Append(c);
+        }
+    }
+
+    private bool TryAcquireManualUpdateCheck()
+    {
+        var now = Environment.TickCount64;
+        while (true)
+        {
+            var last = Volatile.Read(ref _lastManualUpdateCheckTick);
+            if (last != long.MinValue
+                && now - last < (long)ManualUpdateCheckCooldown.TotalMilliseconds)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _lastManualUpdateCheckTick, now, last) == last)
+            {
+                return true;
+            }
+        }
+    }
+
+    private static bool IsProductionService() =>
+        SecurityHardener.IsInstalledProductionPath() && WindowsServiceHelpers.IsWindowsService();
+
+    private bool IsExpectedUiAgentClient(NamedPipeServerStream stream)
+    {
+        try
+        {
+            if (!GetNamedPipeClientProcessId(stream.SafePipeHandle.DangerousGetHandle(), out var pid) || pid == 0)
+            {
+                logger.LogWarning("Cannot resolve pipe client process id; connection rejected");
+                return false;
+            }
+
+            var clientPath = TryGetProcessImagePath((int)pid);
+            var expectedPath = Path.GetFullPath(Path.Combine(LimiterConstants.InstallDirectory, UiAgentExecutableName));
+            if (string.IsNullOrEmpty(clientPath)
+                || !string.Equals(Path.GetFullPath(clientPath), expectedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogWarning(
+                    "Rejected pipe client process pid={Pid} path={Path}; expected {Expected}",
+                    pid, clientPath ?? "<unknown>", expectedPath);
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Pipe client process verification failed; connection rejected");
+            return false;
+        }
+    }
+
+    private static string? TryGetProcessImagePath(int pid)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new StringBuilder(1024);
+            uint size = (uint)buffer.Capacity;
+            return QueryFullProcessImageNameW(handle, 0, buffer, ref size)
+                ? buffer.ToString(0, (int)size)
+                : null;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint clientProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder exeName, ref uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
     private static async Task DelayQuietlyAsync(TimeSpan delay, CancellationToken ct)
     {
         try
@@ -803,12 +1046,11 @@ public sealed class PipeServer(
         }
         catch (OperationCanceledException)
         {
-            // normal shutdown
         }
     }
 
     /// <summary>
-    /// Одно соединение с клиентом: сериализует запись строк NDJSON.
+    /// One client connection: serializes NDJSON line writes.
     /// </summary>
     private sealed class ClientSession : IDisposable
     {
@@ -853,7 +1095,7 @@ public sealed class PipeServer(
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
             {
-                // клиент пропал или перестал читать — соединение будет закрыто читающим циклом
+                // Client vanished or stopped reading; the read loop will close the connection.
             }
             finally
             {
@@ -869,7 +1111,6 @@ public sealed class PipeServer(
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException)
             {
-                // ignore
             }
 
             _writeLock.Dispose();

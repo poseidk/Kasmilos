@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -20,11 +20,15 @@ public partial class App : System.Windows.Application
     private const string ShowWindowEventName = @"Global\Kasmilos_UiAgent_ShowWindow";
     private const string ShowWindowEventFallbackName = @"Local\Kasmilos_UiAgent_ShowWindow";
     private const int MaxTrayTextLength = 63;
+    private const int MaxBlockedLaunchPathLength = 512;
     private const string BlockedLaunchArgument = "--blocked";
-    private const string DevModeArgument = "--dev";
     private const string TrayArgument = "--tray";
+#if DEBUG
+    private const string DevModeArgument = "--dev";
     private const string ScreenArgument = "--screen=";
     private const string LanguageArgument = "--lang=";
+    private const string DemoPowArgument = "--demo-pow";
+#endif
     private static readonly TimeSpan BlockedLaunchPipeTimeout = TimeSpan.FromMilliseconds(1500);
 
     private Mutex? _instanceMutex;
@@ -32,7 +36,11 @@ public partial class App : System.Windows.Application
     private Thread? _showWindowWaiter;
     private volatile bool _shuttingDown;
     private bool _ownsMutex;
+#if DEBUG
     private bool _isDevMode;
+#else
+    private const bool _isDevMode = false;
+#endif
     private bool _startInTray;
     private bool _shutdownFromServiceRequested;
     private PipeClient? _pipeClient;
@@ -43,8 +51,10 @@ public partial class App : System.Windows.Application
     private Forms.ToolStripMenuItem? _trayOpenItem;
     private Forms.ToolStripMenuItem? _trayExitItem;
     private Forms.ToolStripSeparator? _trayExitSeparator;
+#if DEBUG
     private Forms.ToolStripMenuItem? _devStopPassiveItem;
     private Forms.ToolStripMenuItem? _devResetPassiveItem;
+#endif
     private System.Drawing.Icon? _trayIconImage;
     private Stream? _trayIconStream;
     private StatusSnapshot? _lastSnapshot;
@@ -68,15 +78,34 @@ public partial class App : System.Windows.Application
             return;
         }
 
-#if DEBUG || DEV_KILLSWITCH
-        _isDevMode = e.Args.Contains(DevModeArgument, StringComparer.OrdinalIgnoreCase);
-#else
-        _isDevMode = false;
-#endif
         _startInTray = e.Args.Contains(TrayArgument, StringComparer.OrdinalIgnoreCase);
+
+#if DEBUG
+        _isDevMode = e.Args.Contains(DevModeArgument, StringComparer.OrdinalIgnoreCase);
         var devScreen = e.Args
             .FirstOrDefault(a => a.StartsWith(ScreenArgument, StringComparison.OrdinalIgnoreCase))?
             [ScreenArgument.Length..];
+        var demoPowRuns = ParseDemoPowRuns(e.Args);
+
+        // --screen=status-active, --screen=block-grace и --demo-pow стартуют в passive:
+        // живой канал службы не открываем вообще.
+        var startPassiveDev = _isDevMode
+            && (string.Equals(devScreen?.Trim(), "status-active", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(devScreen?.Trim(), "block-grace", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(devScreen?.Trim(), "status-block-grace", StringComparison.OrdinalIgnoreCase)
+                || demoPowRuns > 0);
+
+        // --lang=<ru|en|zh> работает только вместе с --dev и перекрывает файл настроек и реестр.
+        var forcedLanguage = _isDevMode
+            ? e.Args
+                .FirstOrDefault(a => a.StartsWith(LanguageArgument, StringComparison.OrdinalIgnoreCase))?
+                [LanguageArgument.Length..]
+                .Trim()
+            : null;
+#else
+        const bool startPassiveDev = false;
+        const string? forcedLanguage = null;
+#endif
 
         // Событие «показать окно» создаем до мьютекса: второй экземпляр должен найти его сразу.
         _showWindowEvent = CreateShowWindowEvent();
@@ -101,18 +130,6 @@ public partial class App : System.Windows.Application
 
         StartShowWindowListener();
 
-        // --screen=status-active стартует в passive: живой канал службы не открываем вообще.
-        var startPassiveDev = _isDevMode
-            && string.Equals(devScreen?.Trim(), "status-active", StringComparison.OrdinalIgnoreCase);
-
-        // --lang=<ru|en|zh> работает только вместе с --dev и перекрывает файл настроек и реестр.
-        var forcedLanguage = _isDevMode
-            ? e.Args
-                .FirstOrDefault(a => a.StartsWith(LanguageArgument, StringComparison.OrdinalIgnoreCase))?
-                [LanguageArgument.Length..]
-                .Trim()
-            : null;
-
         var uiSettingsStore = new UiSettingsStore();
 
         // Язык определяется до создания окна: DynamicResource в XAML должен увидеть словарь сразу.
@@ -127,6 +144,13 @@ public partial class App : System.Windows.Application
         _bannerWindow = new OverlayBannerWindow();
         _mainWindow = new MainWindow(
             _pipeClient, _audioNotifier, _bannerWindow, uiSettingsStore, _isDevMode, startPassiveDev);
+
+#if DEBUG
+        if (demoPowRuns > 0)
+        {
+            _mainWindow.PrepareDevPowerSurgeDemo();
+        }
+#endif
 
         LocalizationManager.Current.LanguageChanged += OnLanguageChanged;
 
@@ -151,19 +175,61 @@ public partial class App : System.Windows.Application
         CreateTrayIcon();
 
         // Для проверки баннеров по скриншотам главное окно не мешает: оно остается скрытым.
+#if DEBUG
         var bannerPreview = _isDevMode
             && devScreen?.StartsWith("banner", StringComparison.OrdinalIgnoreCase) == true;
+#else
+        const bool bannerPreview = false;
+#endif
 
         if (!_startInTray && !bannerPreview)
         {
             ShowMainWindow();
         }
 
+#if DEBUG
         if (_isDevMode && !string.IsNullOrWhiteSpace(devScreen))
         {
             _mainWindow.OpenDevScreen(devScreen);
         }
+
+        if (_isDevMode && demoPowRuns > 0)
+        {
+            var demoWindow = _mainWindow;
+            demoWindow.Dispatcher.BeginInvoke(
+                DispatcherPriority.ApplicationIdle,
+                new Action(() => _ = demoWindow.RunDevPowerSurgeDemoAsync(demoPowRuns)));
+        }
+#endif
     }
+
+#if DEBUG
+    private int ParseDemoPowRuns(string[] args)
+    {
+        if (!_isDevMode)
+        {
+            return 0;
+        }
+
+        foreach (var arg in args)
+        {
+            if (string.Equals(arg, DemoPowArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                return 1;
+            }
+
+            if (arg.StartsWith(DemoPowArgument + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                var value = arg[(DemoPowArgument.Length + 1)..].Trim();
+                return int.TryParse(value, out var runs) && runs > 0
+                    ? Math.Min(runs, 10)
+                    : 1;
+            }
+        }
+
+        return 0;
+    }
+#endif
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -188,7 +254,9 @@ public partial class App : System.Windows.Application
 
         if (_mainWindow is not null)
         {
+#if DEBUG
             _mainWindow.DevRunModeChanged -= OnDevRunModeChanged;
+#endif
             _mainWindow.SnapshotRendered -= OnSnapshotRendered;
         }
 
@@ -362,6 +430,7 @@ public partial class App : System.Windows.Application
         menu.Items.Add(exitItem);
 
         // Пункты passive-симуляции: видны только в dev-режиме passive.
+#if DEBUG
         if (_isDevMode)
         {
             menu.Items.Add(new Forms.ToolStripSeparator());
@@ -381,6 +450,7 @@ public partial class App : System.Windows.Application
 
             UpdateDevTrayMenu();
         }
+#endif
 
         _trayIcon = new Forms.NotifyIcon
         {
@@ -426,6 +496,7 @@ public partial class App : System.Windows.Application
         }
     }
 
+#if DEBUG
     private void OnDevRunModeChanged(object? sender, EventArgs e)
     {
         // Источник снимка сменился: старые данные не должны мигать в трее.
@@ -448,6 +519,7 @@ public partial class App : System.Windows.Application
             _devResetPassiveItem.Visible = passive;
         }
     }
+#endif
 
     /// <summary>Статичная иконка трея: тот же Assets/app.ico, что у окна и исполняемого файла.</summary>
     private System.Drawing.Icon LoadTrayIcon()
@@ -608,12 +680,17 @@ public partial class App : System.Windows.Application
     /// </summary>
     private static void NotifyBlockedLaunchAttempt(string executablePath)
     {
+        var boundedPath = executablePath.Length > MaxBlockedLaunchPathLength
+            ? executablePath[..MaxBlockedLaunchPathLength]
+            : executablePath;
+
         try
         {
+            using var timeoutCts = new CancellationTokenSource(BlockedLaunchPipeTimeout);
             using var stream = new NamedPipeClientStream(
                 ".", LimiterConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 
-            stream.Connect((int)BlockedLaunchPipeTimeout.TotalMilliseconds);
+            stream.ConnectAsync(timeoutCts.Token).GetAwaiter().GetResult();
 
             using var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true)
             {
@@ -621,10 +698,10 @@ public partial class App : System.Windows.Application
             };
 
             var payload = JsonSerializer.Serialize(
-                new ClientMessage { Type = PipeMessageTypes.BlockedLaunchAttempt, ExecutablePath = executablePath },
+                new ClientMessage { Type = PipeMessageTypes.BlockedLaunchAttempt, ExecutablePath = boundedPath },
                 PipeJson.Options);
 
-            writer.WriteLine(payload);
+            writer.WriteLineAsync(payload.AsMemory(), timeoutCts.Token).GetAwaiter().GetResult();
         }
         catch (Exception)
         {
@@ -650,7 +727,7 @@ public partial class App : System.Windows.Application
     private void ShowAlertBanner(AlertEvent alert)
     {
         _bannerWindow ??= new OverlayBannerWindow();
-        AlertBannerPresenter.Show(_bannerWindow, alert, _lastSnapshot?.RemainingSeconds ?? 0);
+        AlertBannerPresenter.Show(_bannerWindow, alert, _lastSnapshot?.RemainingSeconds ?? 0, snapshot: _lastSnapshot);
     }
 
     private void UpdateTrayText()

@@ -119,6 +119,7 @@
                            Grid.Row="0"
                            Text="{DynamicResource ScheduleModalTitle}"
                            Style="{StaticResource ModalTitleTextStyle}"
+                           HorizontalAlignment="Left"
                            VerticalAlignment="Center" />
 
                 <!-- Вкладки со счетчиками: трек сегментов и скользящая плашка активного выбора.

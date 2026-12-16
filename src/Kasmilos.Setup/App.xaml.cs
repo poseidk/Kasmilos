@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
 using Kasmilos.Setup.Localization;
@@ -16,10 +17,28 @@ public partial class App : Application
     private const string LegacyPreviewFinishArgument = "--preview-finish";
     private const string UninstallArgument = "--uninstall";
     private const string SelfDeleteArgument = "--self-delete";
+    private const string SilentUpdateArgument = "--silent-update";
+    private const int MoveFileDelayUntilReboot = 0x00000004;
+    private const string TempUninstallerPrefix = "KasmilosUninstaller_";
+    private const int TempUninstallerGuidHexLength = 32;
+
+    private static readonly char[] ShellMetacharacters = ['&', '|', '>', '<', '^', '%', '"', '\r', '\n'];
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveFileEx(string lpExistingFileName, string? lpNewFileName, int dwFlags);
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Тихий headless-режим для Core (Session 0 / LocalSystem): без WPF-окна и без
+        // перезапуска из %TEMP% — установщик уже лежит в защищённом DataDirectory\Updates.
+        if (e.Args.Contains(SilentUpdateArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            RunSilentUpdate();
+            return;
+        }
 
         ShutdownMode = ShutdownMode.OnMainWindowClose;
 
@@ -36,7 +55,7 @@ public partial class App : Application
             Exit += (_, _) => ScheduleSelfDelete();
         }
 
-#if DEBUG || DEV_KILLSWITCH
+#if DEBUG
         var legacyFinish = e.Args.Contains(LegacyPreviewFinishArgument, StringComparer.OrdinalIgnoreCase);
         var dev = legacyFinish
                   || e.Args.Contains(DevArgument, StringComparer.OrdinalIgnoreCase)
@@ -127,8 +146,32 @@ public partial class App : Application
         return "\"" + argument.Replace("\"", "\\\"") + "\"";
     }
 
+    private void RunSilentUpdate()
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        if (!IsRunningAsLocalSystem() && !IsRunningAsAdministrator())
+        {
+            Shutdown(1);
+            return;
+        }
+
+        var exitCode = 1;
+        try
+        {
+            var engine = new SetupEngine();
+            exitCode = engine.SilentUpdateAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            exitCode = 1;
+        }
+
+        Shutdown(exitCode);
+    }
+
     /// <summary>Тихая фоновая очистка временной копии: даёт процессу завершиться и удаляет exe.</summary>
-    private static void ScheduleSelfDelete()
+    internal static void ScheduleSelfDelete()
     {
         var processPath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(processPath))
@@ -136,19 +179,115 @@ public partial class App : Application
             return;
         }
 
+        if (!IsSafeSelfDeletePath(processPath, out var fullPath))
+        {
+            ScheduleDeleteOnReboot(processPath);
+            return;
+        }
+
         try
         {
-            var command = $"/c timeout /t 2 /nobreak >nul & del /f /q \"{processPath}\"";
-            Process.Start(new ProcessStartInfo("cmd.exe", command)
+            var cmdExe = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            var command = $"/c timeout /t 2 /nobreak >nul & del /f /q \"{fullPath}\"";
+            var process = Process.Start(new ProcessStartInfo(cmdExe, command)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
             });
+
+            if (process is null)
+            {
+                ScheduleDeleteOnReboot(fullPath);
+            }
         }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception
+                                       or InvalidOperationException)
         {
-            // Очистка временной копии — best effort.
+            // Очистка временной копии — best effort; безопасно откладываем удаление до перезагрузки.
+            ScheduleDeleteOnReboot(fullPath);
+        }
+    }
+
+    private static bool IsSafeSelfDeletePath(string processPath, out string fullPath)
+    {
+        fullPath = string.Empty;
+
+        if (processPath.IndexOfAny(ShellMetacharacters) >= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            fullPath = Path.GetFullPath(processPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        if (fullPath.IndexOfAny(ShellMetacharacters) >= 0)
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(fullPath);
+        if (IsTempUninstallerFileName(fileName))
+        {
+            var tempRoot = EnsureTrailingSeparator(Path.GetFullPath(Path.GetTempPath()));
+            if (fullPath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        var updatesRoot = EnsureTrailingSeparator(
+            Path.GetFullPath(Path.Combine(LimiterConstants.DataDirectory, "Updates")));
+        return fullPath.StartsWith(updatesRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsTempUninstallerFileName(string fileName)
+    {
+        if (!fileName.StartsWith(TempUninstallerPrefix, StringComparison.OrdinalIgnoreCase)
+            || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var hexLength = fileName.Length - TempUninstallerPrefix.Length - ".exe".Length;
+        if (hexLength != TempUninstallerGuidHexLength)
+        {
+            return false;
+        }
+
+        var hex = fileName.AsSpan(TempUninstallerPrefix.Length, hexLength);
+        foreach (var ch in hex)
+        {
+            if (!Uri.IsHexDigit(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string EnsureTrailingSeparator(string path) =>
+        path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
+
+    private static void ScheduleDeleteOnReboot(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                MoveFileEx(path, null, MoveFileDelayUntilReboot);
+            }
+        }
+        catch (Exception)
+        {
+            // Best effort.
         }
     }
 
@@ -172,5 +311,11 @@ public partial class App : Application
     {
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    private static bool IsRunningAsLocalSystem()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) == true;
     }
 }

@@ -1,6 +1,6 @@
 namespace Kasmilos.Shared;
 
-/// <summary>Дни недели в виде битовой маски: бит 0 = Понедельник ... бит 6 = Воскресенье.</summary>
+/// <summary>Days of week as a bit mask: bit 0 = Monday ... bit 6 = Sunday.</summary>
 [Flags]
 public enum DaysOfWeekMask
 {
@@ -15,7 +15,7 @@ public enum DaysOfWeekMask
     All = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
 }
 
-/// <summary>Тип отложенного изменения регулярного правила (ослабление применяется через 24 часа).</summary>
+/// <summary>Kind of deferred recurring-rule change (weakening applies after 24 hours).</summary>
 public enum PendingRuleChangeKind
 {
     Disable,
@@ -24,8 +24,8 @@ public enum PendingRuleChangeKind
 }
 
 /// <summary>
-/// Отложенное ослабление регулярного правила. Пока <see cref="ApplyAtUtc"/> не наступил,
-/// правило действует строго по старым параметрам.
+/// Deferred weakening of a recurring rule. Until <see cref="ApplyAtUtc"/> the rule
+/// stays bound to its previous parameters.
 /// </summary>
 public sealed record PendingRecurringRuleChange(
     PendingRuleChangeKind Kind,
@@ -35,16 +35,16 @@ public sealed record PendingRecurringRuleChange(
     int? NewEndMinuteOfDay = null);
 
 /// <summary>
-/// Регулярное правило блокировки: повторяющийся интервал в локальном времени.
-/// <see cref="StartMinuteOfDay"/>/<see cref="EndMinuteOfDay"/> кратны 30 минутам, диапазон 0..1410.
-/// Если <see cref="EndMinuteOfDay"/> &lt;= <see cref="StartMinuteOfDay"/>, интервал переходит через полночь
-/// (End == Start — ровно 24 часа; 00:00 -> 00:00 — весь день).
+/// Recurring block rule: a repeating interval in local time.
+/// <see cref="StartMinuteOfDay"/>/<see cref="EndMinuteOfDay"/> are multiples of 30 in the 0..1410 range.
+/// If <see cref="EndMinuteOfDay"/> &lt;= <see cref="StartMinuteOfDay"/> the interval wraps over midnight
+/// (End == Start means exactly 24 hours; 00:00 -> 00:00 is the whole day).
 /// </summary>
 public sealed class RecurringBlockRule
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
 
-    /// <summary>Битовая маска дней недели, см. <see cref="DaysOfWeekMask"/>.</summary>
+    /// <summary>Day-of-week bit mask, see <see cref="DaysOfWeekMask"/>.</summary>
     public int DaysMask { get; set; }
 
     public int StartMinuteOfDay { get; set; }
@@ -52,16 +52,16 @@ public sealed class RecurringBlockRule
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Неизменяемая метка создания: от неё отсчитывается grace period.</summary>
+    /// <summary>Immutable creation timestamp: the grace period is counted from it.</summary>
     public DateTimeOffset CreatedAtUtc { get; set; }
 
-    /// <summary>Правило хотя бы раз активировалось после создания — grace period закрыт.</summary>
+    /// <summary>The rule has activated at least once since creation, closing the grace period.</summary>
     public bool HasTriggeredSinceCreation { get; set; }
 
     public PendingRecurringRuleChange? PendingChange { get; set; }
 }
 
-/// <summary>Ближайшее (или текущее активное) событие блокировки — регулярное или разовое.</summary>
+/// <summary>The nearest (or currently active) block event, recurring or one-off.</summary>
 public sealed record NextBlockOccurrence(
     DateTime StartLocal,
     DateTime EndLocal,

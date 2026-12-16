@@ -23,6 +23,7 @@ public sealed class DevPassiveSimulator
     public const string SimulatedGameName = "Counter-Strike 2";
 
     private const int SegmentCount = 24;
+    private const string SimulatedBlockLabel = "dev-block-grace";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.General)
     {
@@ -31,10 +32,17 @@ public sealed class DevPassiveSimulator
 
     private readonly object _gate = new();
     private Model _model;
+    private DateTimeOffset? _lastUpdateCheckUtc;
+    private UpdateReleaseInfo? _simulatedUpdate;
 
     public DevPassiveSimulator()
+        : this(Path.Combine(Path.GetTempPath(), "Kasmilos.UiAgent.dev-passive.json"))
     {
-        FilePath = Path.Combine(Path.GetTempPath(), "Kasmilos.UiAgent.dev-passive.json");
+    }
+
+    internal DevPassiveSimulator(string filePath)
+    {
+        FilePath = filePath;
         _model = Load();
         Normalize(_model);
     }
@@ -90,6 +98,9 @@ public sealed class DevPassiveSimulator
     {
         lock (_gate)
         {
+            _model.BlockedPeriods.RemoveAll(period => period.Label == SimulatedBlockLabel);
+            _model.BlockGraceRemainingSeconds = 0;
+            _model.WasBlockActive = false;
             _model.IsProtectionActive = true;
             _model.DailyLimitMinutes = LimiterConstants.DefaultDailyLimitMinutes;
             _model.PlayedSecondsToday = 25 * 60d;
@@ -103,21 +114,168 @@ public sealed class DevPassiveSimulator
         }
     }
 
+    /// <summary>
+    /// Стартовое состояние для <c>--screen=block-grace</c>: активная блокировка,
+    /// запущенная игра и полный <see cref="LimiterConstants.BlockGraceSeconds"/>-грейс.
+    /// </summary>
+    public void PrepareBlockGracePreview()
+    {
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            _model.IsProtectionActive = true;
+            _model.DailyLimitMinutes = LimiterConstants.DefaultDailyLimitMinutes;
+            _model.PlayedSecondsToday = 25 * 60d;
+            _model.TodayGameUsageSeconds.Clear();
+            _model.TodayGameUsageSeconds[SimulatedGameName] = 25 * 60;
+            _model.PrimaryActiveGame = SimulatedGameName;
+            _model.ActiveSessionSeconds = 4440;
+            _model.PendingLimitMinutes = null;
+            _model.PendingLimitApplyAtUtc = null;
+            _model.BlockedPeriods.RemoveAll(period => period.Label == SimulatedBlockLabel);
+            _model.BlockedPeriods.Add(new BlockedPeriod(
+                Guid.NewGuid(),
+                now.AddSeconds(-1),
+                now.AddHours(1),
+                SimulatedBlockLabel,
+                BlockKind.CustomDate));
+            _model.BlockGraceRemainingSeconds = LimiterConstants.BlockGraceSeconds;
+            _model.WasBlockActive = true;
+            Save();
+        }
+    }
+
+    /// <summary>Dev-кнопка: запускает активную блокировку с уже запущенной игрой и 5-минутным грейсом.</summary>
+    public void StartBlockWithGrace()
+    {
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            _model.IsProtectionActive = true;
+
+            if (_model.PrimaryActiveGame is null)
+            {
+                _model.PrimaryActiveGame = SimulatedGameName;
+                _model.ActiveSessionSeconds = 0;
+            }
+
+            _model.BlockedPeriods.RemoveAll(period => period.Label == SimulatedBlockLabel);
+            _model.BlockedPeriods.Add(new BlockedPeriod(
+                Guid.NewGuid(),
+                now.AddSeconds(-1),
+                now.AddHours(1),
+                SimulatedBlockLabel,
+                BlockKind.CustomDate));
+            _model.BlockGraceRemainingSeconds = LimiterConstants.BlockGraceSeconds;
+            _model.WasBlockActive = true;
+            Save();
+        }
+    }
+
     public void ResetAll()
     {
         lock (_gate)
         {
             _model = new Model();
+            _lastUpdateCheckUtc = null;
+            _simulatedUpdate = null;
             Normalize(_model);
             Save();
         }
     }
+
+    /// <summary>Текущее состояние simulated-обновлений: до первого клика LastCheckUtc == null.</summary>
+    public UpdateStateSnapshot CreateUpdateState(string currentVersion)
+    {
+        lock (_gate)
+        {
+            return new UpdateStateSnapshot
+            {
+                CurrentVersion = currentVersion,
+                Status = _simulatedUpdate is null ? UpdateStatus.Idle : UpdateStatus.Available,
+                AvailableUpdate = _simulatedUpdate is null ? null : CloneRelease(_simulatedUpdate),
+                LastCheckUtc = _lastUpdateCheckUtc
+            };
+        }
+    }
+
+    public UpdateStateSnapshot BeginSimulatedUpdateCheck(string currentVersion)
+    {
+        lock (_gate)
+        {
+            return new UpdateStateSnapshot
+            {
+                CurrentVersion = currentVersion,
+                Status = UpdateStatus.Checking,
+                AvailableUpdate = _simulatedUpdate is null ? null : CloneRelease(_simulatedUpdate),
+                LastCheckUtc = _lastUpdateCheckUtc
+            };
+        }
+    }
+
+    public UpdateStateSnapshot CompleteSimulatedUpdateCheck(string currentVersion)
+    {
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            _lastUpdateCheckUtc = now;
+            _simulatedUpdate = CreateSimulatedRelease(currentVersion);
+            return new UpdateStateSnapshot
+            {
+                CurrentVersion = currentVersion,
+                Status = UpdateStatus.Available,
+                AvailableUpdate = CloneRelease(_simulatedUpdate),
+                LastCheckUtc = now
+            };
+        }
+    }
+
+    private static UpdateReleaseInfo CreateSimulatedRelease(string currentVersion)
+    {
+        var version = "1.1.0";
+        if (UpdateVersion.TryParse(currentVersion, out var current))
+        {
+            version = $"{current.Major}.{current.Minor}.{current.Build + 1}";
+        }
+
+        return new UpdateReleaseInfo
+        {
+            Version = version,
+            Severity = UpdateSeverities.Optional,
+            Summary = new Dictionary<string, string>
+            {
+                [LanguageConstants.Russian] = "Демонстрационное обновление (dev-симуляция).",
+                [LanguageConstants.English] = "Simulated update (dev preview)."
+            },
+            DownloadUrl = "https://example.com/KasmilosSetup.exe",
+            Sha256 = new string('0', 64),
+            InstallerSignature = "dev-simulated-installer",
+            ManifestSignature = "dev-simulated-manifest"
+        };
+    }
+
+    private static UpdateReleaseInfo CloneRelease(UpdateReleaseInfo release) => new()
+    {
+        Version = release.Version,
+        Severity = release.Severity,
+        Summary = new Dictionary<string, string>(release.Summary),
+        DownloadUrl = release.DownloadUrl,
+        Sha256 = release.Sha256,
+        InstallerSignature = release.InstallerSignature,
+        ManifestSignature = release.ManifestSignature
+    };
 
     public void SetProtectionActive(bool active)
     {
         lock (_gate)
         {
             _model.IsProtectionActive = active;
+            if (!active)
+            {
+                _model.BlockGraceRemainingSeconds = 0;
+                _model.WasBlockActive = false;
+            }
+
             Save();
         }
     }
@@ -134,11 +292,19 @@ public sealed class DevPassiveSimulator
                     _model.PrimaryActiveGame = SimulatedGameName;
                     _model.ActiveSessionSeconds = 0;
                 }
+
+                // Запуск игры во время уже действующей блокировки не даёт грейс.
+                if (_model.IsProtectionActive && GetActiveBlockEnd(DateTimeOffset.UtcNow) is not null)
+                {
+                    _model.WasBlockActive = true;
+                    _model.BlockGraceRemainingSeconds = 0;
+                }
             }
             else
             {
                 _model.PrimaryActiveGame = null;
                 _model.ActiveSessionSeconds = 0;
+                _model.BlockGraceRemainingSeconds = 0;
             }
 
             Save();
@@ -189,6 +355,8 @@ public sealed class DevPassiveSimulator
             _model.PlayedSecondsToday = 0;
             _model.TodayGameUsageSeconds.Clear();
             _model.ActiveSessionSeconds = 0;
+            _model.BlockGraceRemainingSeconds = 0;
+            _model.WasBlockActive = false;
             _model.BlockedPeriods.RemoveAll(
                 period => period.Kind == BlockKind.Instant || (period.StartUtc <= now && now < period.EndUtc));
             Save();
@@ -213,7 +381,7 @@ public sealed class DevPassiveSimulator
                 return new DevLimitChangeResult(true, null);
             }
 
-            var applyAtUtc = DateTimeOffset.UtcNow.AddHours(LimiterConstants.IncreaseDelayHours);
+            var applyAtUtc = DateTimeOffset.UtcNow.AddHours(_model.LimitIncreaseDelayHours);
             _model.PendingLimitMinutes = limit;
             _model.PendingLimitApplyAtUtc = applyAtUtc;
             Save();
@@ -312,7 +480,7 @@ public sealed class DevPassiveSimulator
             {
                 rule.PendingChange = new PendingRecurringRuleChange(
                     PendingRuleChangeKind.Disable,
-                    now.AddHours(LimiterConstants.RecurringWeakeningDelayHours));
+                    now.AddHours(_model.ScheduleWeakeningDelayHours));
             }
             else if (RecurringScheduleEvaluator.IsStrengtheningOrEqual(
                 rule, daysMask, startMinuteOfDay, endMinuteOfDay, enabled))
@@ -323,7 +491,7 @@ public sealed class DevPassiveSimulator
             {
                 rule.PendingChange = new PendingRecurringRuleChange(
                     PendingRuleChangeKind.Modify,
-                    now.AddHours(LimiterConstants.RecurringWeakeningDelayHours),
+                    now.AddHours(_model.ScheduleWeakeningDelayHours),
                     daysMask,
                     startMinuteOfDay,
                     endMinuteOfDay);
@@ -366,7 +534,7 @@ public sealed class DevPassiveSimulator
             {
                 rule.PendingChange = new PendingRecurringRuleChange(
                     PendingRuleChangeKind.Disable,
-                    now.AddHours(LimiterConstants.RecurringWeakeningDelayHours));
+                    now.AddHours(_model.ScheduleWeakeningDelayHours));
             }
 
             Save();
@@ -394,7 +562,7 @@ public sealed class DevPassiveSimulator
             {
                 rule.PendingChange = new PendingRecurringRuleChange(
                     PendingRuleChangeKind.Delete,
-                    DateTimeOffset.UtcNow.AddHours(LimiterConstants.RecurringWeakeningDelayHours));
+                    DateTimeOffset.UtcNow.AddHours(_model.ScheduleWeakeningDelayHours));
             }
 
             Save();
@@ -417,14 +585,135 @@ public sealed class DevPassiveSimulator
         }
     }
 
-    public DateTimeOffset RequestMaintenance()
+    public bool TryRequestMaintenance(out DateTimeOffset unlockAtUtc, out string reason)
     {
         lock (_gate)
         {
-            var unlockAtUtc = DateTimeOffset.UtcNow.AddHours(LimiterConstants.MaintenanceDelayHours);
+            if (_model.ProtectionMode == ProtectionMode.Hard)
+            {
+                reason = "В режиме Hard таймер снятия защиты/обслуживания запрещён: используйте разблокировку через капчу.";
+                unlockAtUtc = default;
+                return false;
+            }
+
+            var delayHours = Math.Clamp(_model.SoftUnlockDelayHours, 0, LimiterConstants.MaxFrictionHours);
+            unlockAtUtc = DateTimeOffset.UtcNow.AddHours(delayHours);
             _model.MaintenanceUnlockAtUtc = unlockAtUtc;
             Save();
-            return unlockAtUtc;
+            reason = string.Empty;
+            return true;
+        }
+    }
+
+    public bool CancelPendingLimit()
+    {
+        lock (_gate)
+        {
+            if (_model.PendingLimitMinutes is null && _model.PendingLimitApplyAtUtc is null)
+            {
+                return false;
+            }
+
+            _model.PendingLimitMinutes = null;
+            _model.PendingLimitApplyAtUtc = null;
+            Save();
+            return true;
+        }
+    }
+
+    public bool UpdateProtectionPolicy(
+        ProtectionMode? mode,
+        int? limitIncreaseDelayHours,
+        int? scheduleWeakeningDelayHours,
+        int? blockCancelCutoffHours,
+        int? resetHourLocal,
+        int? softUnlockDelayHours,
+        out string reason) =>
+        UpdateProtectionPolicy(
+            mode,
+            limitIncreaseDelayHours,
+            scheduleWeakeningDelayHours,
+            blockCancelCutoffHours,
+            resetHourLocal,
+            softUnlockDelayHours,
+            null,
+            out reason);
+
+    public bool UpdateProtectionPolicy(
+        ProtectionMode? mode,
+        int? limitIncreaseDelayHours,
+        int? scheduleWeakeningDelayHours,
+        int? blockCancelCutoffHours,
+        int? resetHourLocal,
+        int? softUnlockDelayHours,
+        int? gracePeriodMinutes,
+        out string reason)
+    {
+        lock (_gate)
+        {
+            var currentMode = _model.ProtectionMode;
+            var targetMode = mode ?? currentMode;
+
+            if (currentMode == ProtectionMode.Hard && targetMode == ProtectionMode.Soft && _model.IsProtectionActive)
+            {
+                reason = "Переход из режима Hard в Soft запрещён.";
+                return false;
+            }
+
+            var minHours = targetMode == ProtectionMode.Hard
+                ? LimiterConstants.MinFrictionHoursHard
+                : LimiterConstants.MinFrictionHoursSoft;
+
+            var newLimitIncrease = Math.Clamp(
+                limitIncreaseDelayHours ?? _model.LimitIncreaseDelayHours,
+                minHours, LimiterConstants.MaxFrictionHours);
+            var newScheduleWeakening = Math.Clamp(
+                scheduleWeakeningDelayHours ?? _model.ScheduleWeakeningDelayHours,
+                minHours, LimiterConstants.MaxFrictionHours);
+            var newBlockCancel = Math.Clamp(
+                blockCancelCutoffHours ?? _model.BlockCancelCutoffHours,
+                minHours, LimiterConstants.MaxFrictionHours);
+
+            if (newLimitIncrease < _model.LimitIncreaseDelayHours
+                || newScheduleWeakening < _model.ScheduleWeakeningDelayHours
+                || newBlockCancel < _model.BlockCancelCutoffHours)
+            {
+                reason = "Уменьшение таймеров трения при активной защите запрещено.";
+                return false;
+            }
+
+            var newResetHour = Math.Clamp(
+                resetHourLocal ?? _model.ResetHourLocal,
+                LimiterConstants.MinResetHourLocal, LimiterConstants.MaxResetHourLocal);
+            if (currentMode == ProtectionMode.Hard && newResetHour != _model.ResetHourLocal)
+            {
+                reason = "В режиме Hard час сброса фиксируется после старта защиты и не может быть изменён.";
+                return false;
+            }
+
+            _model.ProtectionMode = targetMode;
+            _model.LimitIncreaseDelayHours = newLimitIncrease;
+            _model.ScheduleWeakeningDelayHours = newScheduleWeakening;
+            _model.BlockCancelCutoffHours = newBlockCancel;
+            _model.ResetHourLocal = newResetHour;
+            _model.SoftUnlockDelayHours = Math.Clamp(
+                softUnlockDelayHours ?? _model.SoftUnlockDelayHours,
+                0, LimiterConstants.MaxFrictionHours);
+            _model.GracePeriodMinutes = targetMode == ProtectionMode.Soft
+                ? Math.Clamp(
+                    gracePeriodMinutes ?? _model.GracePeriodMinutes,
+                    LimiterConstants.MinGracePeriodMinutes,
+                    LimiterConstants.MaxGracePeriodMinutes)
+                : LimiterConstants.DefaultGracePeriodMinutes;
+
+            if (targetMode == ProtectionMode.Hard)
+            {
+                _model.MaintenanceUnlockAtUtc = null;
+            }
+
+            Save();
+            reason = string.Empty;
+            return true;
         }
     }
 
@@ -447,7 +736,7 @@ public sealed class DevPassiveSimulator
             var changed = ApplyPendingChanges(now);
 
             // Сброс суток по тем же правилам, что в CoreService: лимит и сводка по играм обнуляются.
-            var gameDay = LimiterState.GetGameDay(DateTime.Now);
+            var gameDay = LimiterState.GetGameDay(DateTime.Now, _model.ResetHourLocal);
             if (_model.GameDay != gameDay)
             {
                 _model.GameDay = gameDay;
@@ -479,12 +768,44 @@ public sealed class DevPassiveSimulator
 
             changed |= MarkRecurringRulesTriggered(now);
 
+            var periodBlockActive = _model.IsProtectionActive && GetActiveBlockEnd(now) is not null;
+            var limitExhausted = _model.PlayedSecondsToday >= _model.DailyLimitMinutes * 60d;
+
             if (_model.PrimaryActiveGame is not null)
             {
-                if (_model.IsProtectionActive && IsCurrentlyBlocked(now))
+                if (periodBlockActive)
                 {
-                    // Лимит исчерпан: сеанс закрывается, как это делает реальная служба.
+                    if (!_model.WasBlockActive)
+                    {
+                        _model.BlockGraceRemainingSeconds = limitExhausted
+                            ? 0
+                            : LimiterConstants.BlockGraceSeconds;
+                        changed = true;
+                    }
+                    else if (_model.BlockGraceRemainingSeconds > 0)
+                    {
+                        _model.BlockGraceRemainingSeconds =
+                            Math.Max(0, _model.BlockGraceRemainingSeconds - seconds);
+                        changed = true;
+                    }
+
+                    if (_model.BlockGraceRemainingSeconds <= 0)
+                    {
+                        // Грейс блокировки истек: сеанс закрывается, как это делает реальная служба.
+                        StopGameCore();
+                    }
+                    else
+                    {
+                        _model.ActiveSessionSeconds += (int)Math.Round(seconds);
+                    }
+
+                    changed = true;
+                }
+                else if (_model.IsProtectionActive && limitExhausted)
+                {
+                    // Лимит исчерпан: сеанс закрывается сразу.
                     StopGameCore();
+                    changed = true;
                 }
                 else
                 {
@@ -502,10 +823,17 @@ public sealed class DevPassiveSimulator
                             StopGameCore();
                         }
                     }
-                }
 
+                    changed = true;
+                }
+            }
+            else if (_model.BlockGraceRemainingSeconds != 0)
+            {
+                _model.BlockGraceRemainingSeconds = 0;
                 changed = true;
             }
+
+            _model.WasBlockActive = periodBlockActive;
 
             if (changed)
             {
@@ -523,15 +851,20 @@ public sealed class DevPassiveSimulator
             var remainingSeconds = Math.Max(0, limitSeconds - _model.PlayedSecondsToday);
             var activeBlockEnd = GetActiveBlockEnd(now);
             var hasGame = _model.PrimaryActiveGame is not null;
+            var blockGrace = _model.IsProtectionActive && activeBlockEnd is not null && hasGame
+                ? Math.Clamp(_model.BlockGraceRemainingSeconds, 0, LimiterConstants.BlockGraceSeconds)
+                : 0;
 
             return new StatusSnapshot(
                 _model.DailyLimitMinutes,
                 _model.PlayedSecondsToday,
                 remainingSeconds,
-                LimiterConstants.GracePeriodSeconds,
+                LimiterConstants.GetGracePeriodSeconds(_model.ProtectionMode, _model.GracePeriodMinutes),
+                blockGrace,
+                activeBlockEnd is not null && blockGrace > 0,
                 activeBlockEnd is not null || remainingSeconds <= 0,
                 activeBlockEnd,
-                LimiterState.GetGameDay(DateTime.Now),
+                LimiterState.GetGameDay(DateTime.Now, _model.ResetHourLocal),
                 _model.IsProtectionActive,
                 IsAfk: false,
                 hasGame ? [_model.PrimaryActiveGame!] : [],
@@ -539,6 +872,12 @@ public sealed class DevPassiveSimulator
                 _model.ActiveSessionSeconds,
                 _model.PendingLimitMinutes,
                 _model.PendingLimitApplyAtUtc,
+                _model.ProtectionMode,
+                _model.LimitIncreaseDelayHours,
+                _model.ScheduleWeakeningDelayHours,
+                _model.BlockCancelCutoffHours,
+                _model.ResetHourLocal,
+                _model.SoftUnlockDelayHours,
                 _model.BlockedPeriods.ToArray(),
                 _model.RecurringRules.Select(CloneRule).ToArray(),
                 LimiterConstants.DefaultGameRoots,
@@ -551,7 +890,8 @@ public sealed class DevPassiveSimulator
                     .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(pair => new GameUsageEntry(pair.Key, pair.Value))
                     .ToArray(),
-                now);
+                now,
+                _model.GracePeriodMinutes);
         }
     }
 
@@ -559,6 +899,7 @@ public sealed class DevPassiveSimulator
     {
         _model.PrimaryActiveGame = null;
         _model.ActiveSessionSeconds = 0;
+        _model.BlockGraceRemainingSeconds = 0;
     }
 
     private bool IsCurrentlyBlocked(DateTimeOffset nowUtc) =>
@@ -739,8 +1080,41 @@ public sealed class DevPassiveSimulator
             model.DailyLimitMinutes,
             LimiterConstants.MinDailyLimitMinutes,
             LimiterConstants.MaxDailyLimitMinutes);
+        if (!Enum.IsDefined(model.ProtectionMode))
+        {
+            model.ProtectionMode = ProtectionMode.Soft;
+        }
+
+        model.ResetHourLocal = Math.Clamp(
+            model.ResetHourLocal, LimiterConstants.MinResetHourLocal, LimiterConstants.MaxResetHourLocal);
+        model.SoftUnlockDelayHours = Math.Clamp(
+            model.SoftUnlockDelayHours, 0, LimiterConstants.MaxFrictionHours);
+        model.GracePeriodMinutes = Math.Clamp(
+            model.GracePeriodMinutes,
+            LimiterConstants.MinGracePeriodMinutes,
+            LimiterConstants.MaxGracePeriodMinutes);
+        if (model.ProtectionMode == ProtectionMode.Hard)
+        {
+            model.GracePeriodMinutes = LimiterConstants.DefaultGracePeriodMinutes;
+        }
+        var minHours = model.ProtectionMode == ProtectionMode.Hard
+            ? LimiterConstants.MinFrictionHoursHard
+            : LimiterConstants.MinFrictionHoursSoft;
+        model.LimitIncreaseDelayHours = Math.Clamp(
+            model.LimitIncreaseDelayHours, minHours, LimiterConstants.MaxFrictionHours);
+        model.ScheduleWeakeningDelayHours = Math.Clamp(
+            model.ScheduleWeakeningDelayHours, minHours, LimiterConstants.MaxFrictionHours);
+        model.BlockCancelCutoffHours = Math.Clamp(
+            model.BlockCancelCutoffHours, minHours, LimiterConstants.MaxFrictionHours);
         model.PlayedSecondsToday = Math.Max(0, model.PlayedSecondsToday);
         model.ActiveSessionSeconds = Math.Max(0, model.ActiveSessionSeconds);
+        model.BlockGraceRemainingSeconds = double.IsFinite(model.BlockGraceRemainingSeconds)
+            ? Math.Clamp(model.BlockGraceRemainingSeconds, 0, LimiterConstants.BlockGraceSeconds)
+            : 0;
+        if (model.PrimaryActiveGame is null)
+        {
+            model.BlockGraceRemainingSeconds = 0;
+        }
         model.BlockedPeriods ??= [];
         model.RecurringRules ??= [];
         model.RecurringRules.RemoveAll(rule => string.IsNullOrWhiteSpace(rule.Id));
@@ -752,7 +1126,7 @@ public sealed class DevPassiveSimulator
 
         if (model.GameDay == default)
         {
-            model.GameDay = LimiterState.GetGameDay(DateTime.Now);
+            model.GameDay = LimiterState.GetGameDay(DateTime.Now, model.ResetHourLocal);
         }
         model.Audio ??= new UiSettings();
         NormalizeAudio(model.Audio);
@@ -783,8 +1157,17 @@ public sealed class DevPassiveSimulator
         public bool IsProtectionActive { get; set; }
         public string? PrimaryActiveGame { get; set; }
         public int ActiveSessionSeconds { get; set; }
+        public double BlockGraceRemainingSeconds { get; set; }
+        public bool WasBlockActive { get; set; }
         public int? PendingLimitMinutes { get; set; }
         public DateTimeOffset? PendingLimitApplyAtUtc { get; set; }
+        public ProtectionMode ProtectionMode { get; set; } = ProtectionMode.Soft;
+        public int LimitIncreaseDelayHours { get; set; } = LimiterConstants.IncreaseDelayHours;
+        public int ScheduleWeakeningDelayHours { get; set; } = LimiterConstants.RecurringWeakeningDelayHours;
+        public int BlockCancelCutoffHours { get; set; } = LimiterConstants.CustomDateCancelCutoffHours;
+        public int ResetHourLocal { get; set; } = LimiterConstants.ResetHourLocal;
+        public int SoftUnlockDelayHours { get; set; } = LimiterConstants.DefaultSoftUnlockDelayHours;
+        public int GracePeriodMinutes { get; set; } = LimiterConstants.DefaultGracePeriodMinutes;
         public List<BlockedPeriod> BlockedPeriods { get; set; } = [];
         public List<RecurringBlockRule> RecurringRules { get; set; } = [];
         public List<string> CustomGameRoots { get; set; } = [];

@@ -9,13 +9,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Kasmilos.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\app.png" />
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\appicon.ico" />
     <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Shaders\PowerSurgeEffect.ps" />
   </ItemGroup>
 
   <PropertyGroup>
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\appicon.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>

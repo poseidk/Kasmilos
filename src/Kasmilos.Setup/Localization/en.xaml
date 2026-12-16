@@ -63,7 +63,7 @@
     <sys:String x:Key="StateBlockedServices">Blocked: Kasmilos services are running.</sys:String>
     <sys:String x:Key="StateBlockedReadOnly">Blocked: install folder is write-protected.</sys:String>
     <sys:String x:Key="StateInstalledStopped">Installed, services stopped - ready to uninstall.</sys:String>
-    <sys:String x:Key="BlockedReasonText">Unlock the limiter first using the 48-hour timelock in Kasmilos or emergency unlock with random text. Installation and removal are unavailable while protection is active.</sys:String>
+    <sys:String x:Key="BlockedReasonText">Unlock the limiter first using the 48-hour timelock in Kasmilos or Unlock via CAPTCHA. Installation and removal are unavailable while protection is active.</sys:String>
 
     <!-- ===== Dev Panel ===== -->
     <sys:String x:Key="DevStateFresh">Not installed</sys:String>

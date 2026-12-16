@@ -30,16 +30,19 @@ public partial class FuelGaugeControl : UserControl
 
     private const int BurnDurationMs = 1320;
     private const double SegmentGapPx = 3;
+    private const int BlockGraceSegmentIndex = 0;
+    private const int BlockGraceBlinkPeriodMs = 900;
+    private const double BlockGraceBlinkMinOpacity = 0.25d;
 
     private readonly Border[] _segments = new Border[SegmentCount];
     private readonly SolidColorBrush[] _segmentBrushes = new SolidColorBrush[SegmentCount];
-    private readonly ScaleTransform[] _segmentScales = new ScaleTransform[SegmentCount];
     private readonly bool[] _segmentActive = new bool[SegmentCount];
     private readonly List<(Rectangle Tick, double Percent)> _ticks = [];
     private readonly List<TextBlock> _labels = [];
 
     private readonly Color _activeColor;
     private readonly Color _inactiveColor;
+    private readonly Color _greenColor;
     private readonly Color _dimColor1;
     private readonly Color _dimColor2;
     private readonly Color _dimColor3;
@@ -52,6 +55,13 @@ public partial class FuelGaugeControl : UserControl
     private bool _hasRendered;
     private bool _isHovered;
     private bool _suspendRefresh;
+    private bool _animateNextSegmentColors;
+    private bool _powerSurgeActive;
+    private bool _blockGraceActive;
+    private double _blockGraceRemainingSeconds;
+    private bool _blockGraceHighlighted;
+    private bool _blockGraceBlinkStarted;
+    private int _powerSurgeTargetActive;
     private int _activeCount = -1;
     private double _segmentStartX;
     private double _segmentEndX;
@@ -62,6 +72,7 @@ public partial class FuelGaugeControl : UserControl
 
         _activeColor = GetSolidColor("AccentPrimaryBrush");
         _inactiveColor = GetSolidColor("GaugeInactiveSegmentBrush");
+        _greenColor = GetSolidColor("StatusOkBrush");
         _dimColor1 = Scale(_activeColor, 0.55);
         _dimColor2 = Scale(_activeColor, 0.34);
         _dimColor3 = Scale(_activeColor, 0.2);
@@ -70,10 +81,14 @@ public partial class FuelGaugeControl : UserControl
         _minorTickBrush = ThemeResources.GetBrush("BorderSubtleBrush");
         _majorTickBrush = ThemeResources.GetBrush("BorderStrongBrush");
 
-        HoverSummaryText.Text = L("GaugeSummary", LimiterConstants.ResetHourLocal);
+        UpdateHoverSummaryText();
 
         LocalizationManager.Current.LanguageChanged += OnLocalizationChanged;
-        Unloaded += (_, _) => LocalizationManager.Current.LanguageChanged -= OnLocalizationChanged;
+        Unloaded += (_, _) =>
+        {
+            LocalizationManager.Current.LanguageChanged -= OnLocalizationChanged;
+            StopBlockGraceBlink();
+        };
 
         Loaded += (_, _) =>
         {
@@ -114,6 +129,18 @@ public partial class FuelGaugeControl : UserControl
         typeof(FuelGaugeControl),
         new PropertyMetadata("-", OnGameDayChanged));
 
+    public static readonly DependencyProperty ResetHourLocalProperty = DependencyProperty.Register(
+        nameof(ResetHourLocal),
+        typeof(int),
+        typeof(FuelGaugeControl),
+        new PropertyMetadata(LimiterConstants.ResetHourLocal, OnHoverSummaryChanged));
+
+    public static readonly DependencyProperty BlockEndsAtUtcProperty = DependencyProperty.Register(
+        nameof(BlockEndsAtUtc),
+        typeof(DateTimeOffset?),
+        typeof(FuelGaugeControl),
+        new PropertyMetadata(null, OnHoverSummaryChanged));
+
     public int DailyLimitMinutes
     {
         get => (int)GetValue(DailyLimitMinutesProperty);
@@ -145,14 +172,64 @@ public partial class FuelGaugeControl : UserControl
         set => SetValue(GameDayProperty, value);
     }
 
+    /// <summary>Час локального сброса игровых суток для подписи «Осталось сегодня».</summary>
+    public int ResetHourLocal
+    {
+        get => (int)GetValue(ResetHourLocalProperty);
+        set => SetValue(ResetHourLocalProperty, value);
+    }
+
+    /// <summary>Конец активного периода блокировки: подпись шкалы переключается на «До конца блокировки».</summary>
+    public DateTimeOffset? BlockEndsAtUtc
+    {
+        get => (DateTimeOffset?)GetValue(BlockEndsAtUtcProperty);
+        set => SetValue(BlockEndsAtUtcProperty, value);
+    }
+
     /// <summary>Применяет снимок целиком: сегменты пересчитываются один раз, без промежуточных вспышек.</summary>
     public void ApplyStatus(
         int dailyLimitMinutes,
         double remainingSeconds,
         bool isBlocked,
         bool hasData,
-        string gameDay)
+        string gameDay,
+        int resetHourLocal = LimiterConstants.ResetHourLocal,
+        DateTimeOffset? blockEndsAtUtc = null,
+        bool blockGraceActive = false,
+        double blockGraceRemainingSeconds = 0) =>
+        ApplyStatusCore(
+            dailyLimitMinutes, remainingSeconds, isBlocked, hasData, gameDay, resetHourLocal, blockEndsAtUtc,
+            blockGraceActive, blockGraceRemainingSeconds, animateColorTransition: false);
+
+    /// <summary>Применяет снимок с плавным перекрашиванием изменившихся сегментов (для обучения).</summary>
+    public void ApplyStatusAnimated(
+        int dailyLimitMinutes,
+        double remainingSeconds,
+        bool isBlocked,
+        bool hasData,
+        string gameDay,
+        int resetHourLocal = LimiterConstants.ResetHourLocal,
+        DateTimeOffset? blockEndsAtUtc = null,
+        bool blockGraceActive = false,
+        double blockGraceRemainingSeconds = 0) =>
+        ApplyStatusCore(
+            dailyLimitMinutes, remainingSeconds, isBlocked, hasData, gameDay, resetHourLocal, blockEndsAtUtc,
+            blockGraceActive, blockGraceRemainingSeconds, animateColorTransition: true);
+
+    private void ApplyStatusCore(
+        int dailyLimitMinutes,
+        double remainingSeconds,
+        bool isBlocked,
+        bool hasData,
+        string gameDay,
+        int resetHourLocal,
+        DateTimeOffset? blockEndsAtUtc,
+        bool blockGraceActive,
+        double blockGraceRemainingSeconds,
+        bool animateColorTransition)
     {
+        _blockGraceActive = blockGraceActive;
+        _blockGraceRemainingSeconds = blockGraceActive ? Math.Max(0, blockGraceRemainingSeconds) : 0;
         _suspendRefresh = true;
         try
         {
@@ -161,15 +238,227 @@ public partial class FuelGaugeControl : UserControl
             SetCurrentValue(IsBlockedProperty, isBlocked);
             SetCurrentValue(HasDataProperty, hasData);
             SetCurrentValue(GameDayProperty, gameDay);
+            SetCurrentValue(ResetHourLocalProperty, resetHourLocal);
+            SetCurrentValue(BlockEndsAtUtcProperty, blockEndsAtUtc);
         }
         finally
         {
             _suspendRefresh = false;
         }
 
+        _animateNextSegmentColors = animateColorTransition && _segmentsBuilt && _hasRendered;
         RefreshSegments(animate: true);
         UpdateRulerLabels();
         UpdateHoverContent();
+        UpdateHoverSummaryText();
+    }
+
+    /// <summary>Программный hover для демонстрации обучения: запускает штатную анимацию скрытия сегментов.</summary>
+    public void SetOnboardingHovered(bool hovered) => SetHovered(hovered);
+
+    /// <summary>Крупные цифры остатка времени в hover-слое (для слоя мерцания Power Surge).</summary>
+    internal TextBlock RemainingDigitsText => HoverRemainingText;
+
+    /// <summary>Центры 24 сегментов в координатах указанного визуала (для расчёта огибания волной).</summary>
+    internal Point[] GetSegmentCentersRelativeTo(UIElement relativeTo)
+    {
+        if (!_segmentsBuilt)
+        {
+            return [];
+        }
+
+        var centers = new Point[SegmentCount];
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var segment = _segments[i];
+            centers[i] = segment.TranslatePoint(
+                new Point(segment.ActualWidth / 2d, segment.ActualHeight / 2d),
+                relativeTo);
+        }
+
+        return centers;
+    }
+
+    /// <summary>Переводит шкалу в обесточенный серый вид на время Фазы 1 перед волной Power Surge.</summary>
+    internal void BeginPowerSurge()
+    {
+        _powerSurgeActive = true;
+        _powerSurgeTargetActive = ComputeActiveCount();
+        StopBlockGraceBlink();
+
+        if (!_segmentsBuilt)
+        {
+            return;
+        }
+
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var brush = _segmentBrushes[i];
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            brush.Color = _inactiveColor;
+
+            var segment = _segments[i];
+            segment.BeginAnimation(OpacityProperty, null);
+            segment.Opacity = 1d;
+            _segmentActive[i] = false;
+        }
+
+        _activeCount = -1;
+        _hasRendered = false;
+    }
+
+    /// <summary>Покадровое разжигание и затухание сегментов под фронтом оптической волны.</summary>
+    internal void ApplyPowerSurgeFrame(double elapsedMs, double totalDurationMs, double[] segmentHitTimes)
+    {
+        if (!_powerSurgeActive || !_segmentsBuilt)
+        {
+            return;
+        }
+
+        var settled = elapsedMs >= totalDurationMs;
+        var softGreen = ScaleColor(_greenColor, 0.78d);
+        const double fadeStartMs = 560d;
+        const double fadeDurationMs = 190d;
+        var activeCount = Math.Clamp(_powerSurgeTargetActive, 0, SegmentCount);
+        var inactiveCount = SegmentCount - activeCount;
+
+        var waveArrivalMs = 170d;
+        if (segmentHitTimes.Length > 0)
+        {
+            var minHit = double.MaxValue;
+            for (var k = 0; k < segmentHitTimes.Length; k++)
+            {
+                minHit = Math.Min(minHit, segmentHitTimes[k]);
+            }
+
+            if (minHit < double.MaxValue)
+            {
+                waveArrivalMs = Math.Clamp(minHit, 150d, 200d);
+            }
+        }
+
+        var fadeSpanMs = Math.Max(0d, totalDurationMs - fadeDurationMs - fadeStartMs);
+        var activeSettleDuration = Math.Max(1d, totalDurationMs - fadeStartMs);
+        var activeSettle = Smooth01(Math.Clamp(
+            (elapsedMs - fadeStartMs) / activeSettleDuration, 0d, 1d));
+
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var brush = _segmentBrushes[i];
+            var isActiveTarget = i < activeCount;
+            var targetColor = isActiveTarget ? _activeColor : _inactiveColor;
+
+            if (settled)
+            {
+                brush.Color = targetColor;
+                continue;
+            }
+
+            // Квазислучайный сдвиг по золотому сечению: соседние плитки не загораются синхронно.
+            var golden = (i * 0.6180339887498949d) % 1d;
+            var igniteStart = waveArrivalMs + (golden * 130d);
+            var igniteDuration = 230d + (golden * 40d);
+            var ignite = Smooth01(Math.Clamp((elapsedMs - igniteStart) / igniteDuration, 0d, 1d));
+
+            // Мягкий перелив: графит -> мягкий зеленый защиты -> янтарный.
+            var greenFirst = LerpColor(_inactiveColor, softGreen, ignite);
+            var ripplePhase = golden * Math.PI * 2d;
+            var ripple = 0.5d + (0.5d * Math.Sin((elapsedMs * 0.006d) + ripplePhase));
+            var amberMix = Smooth01(Math.Clamp(ignite * (0.55d + (0.45d * ripple)), 0d, 1d));
+            var litColor = LerpColor(greenFirst, _activeColor, amberMix);
+
+            if (isActiveTarget)
+            {
+                brush.Color = LerpColor(litColor, _activeColor, activeSettle);
+                continue;
+            }
+
+            // Неактивные сегменты гаснут каскадом справа налево: 23 -> 22 -> ... -> activeCount.
+            var fadeOrder = Math.Max(0, (SegmentCount - 1) - i);
+            var fadeProgress = inactiveCount <= 1
+                ? 1d
+                : fadeOrder / (double)(inactiveCount - 1);
+            var fadeStart = fadeStartMs + (fadeSpanMs * Math.Clamp(fadeProgress, 0d, 1d));
+            var fade = Smooth01(Math.Clamp((elapsedMs - fadeStart) / fadeDurationMs, 0d, 1d));
+            brush.Color = LerpColor(litColor, _inactiveColor, fade);
+        }
+    }
+
+    /// <summary>Возвращает шкалу к штатной отрисовке после завершения Power Surge.</summary>
+    internal void EndPowerSurge()
+    {
+        if (!_powerSurgeActive)
+        {
+            return;
+        }
+
+        _powerSurgeActive = false;
+
+        if (!_segmentsBuilt)
+        {
+            return;
+        }
+
+        for (var i = 0; i < SegmentCount; i++)
+        {
+            var brush = _segmentBrushes[i];
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+
+            var segment = _segments[i];
+            segment.BeginAnimation(OpacityProperty, null);
+            segment.Opacity = 1d;
+            _segmentActive[i] = false;
+        }
+
+        _activeCount = -1;
+        _hasRendered = false;
+        RefreshSegments(animate: false);
+    }
+
+    private static double Smooth01(double value)
+    {
+        var t = Math.Clamp(value, 0d, 1d);
+        return t * t * (3d - (2d * t));
+    }
+
+    private static Color LerpColor(Color from, Color to, double amount)
+    {
+        var t = Math.Clamp(amount, 0d, 1d);
+        return Color.FromRgb(
+            (byte)Math.Round(from.R + ((to.R - from.R) * t)),
+            (byte)Math.Round(from.G + ((to.G - from.G) * t)),
+            (byte)Math.Round(from.B + ((to.B - from.B) * t)));
+    }
+
+    private static Color ScaleColor(Color color, double factor)
+    {
+        return Color.FromRgb(
+            (byte)Math.Clamp(Math.Round(color.R * factor), 0d, 255d),
+            (byte)Math.Clamp(Math.Round(color.G * factor), 0d, 255d),
+            (byte)Math.Clamp(Math.Round(color.B * factor), 0d, 255d));
+    }
+
+    private static void OnHoverSummaryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((FuelGaugeControl)d).UpdateHoverSummaryText();
+
+    private void UpdateHoverSummaryText()
+    {
+        if (HoverSummaryText is null)
+        {
+            return;
+        }
+
+        if (_blockGraceActive && _blockGraceRemainingSeconds > 0)
+        {
+            HoverSummaryText.Text = L("GaugeSummaryBlockGrace");
+            return;
+        }
+
+        HoverSummaryText.Text = BlockEndsAtUtc is { } blockEnd
+            ? L("GaugeSummaryBlocked", blockEnd.ToLocalTime().ToString("dd.MM HH:mm"))
+            : L(
+                "GaugeSummary",
+                Math.Clamp(ResetHourLocal, LimiterConstants.MinResetHourLocal, LimiterConstants.MaxResetHourLocal));
     }
 
     private static void OnGaugePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
@@ -200,19 +489,15 @@ public partial class FuelGaugeControl : UserControl
         for (var i = 0; i < SegmentCount; i++)
         {
             var brush = new SolidColorBrush(_inactiveColor);
-            var scale = new ScaleTransform(1, 1);
             var border = new Border
             {
                 CornerRadius = new CornerRadius(2.5),
                 Background = brush,
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = scale,
                 IsHitTestVisible = false
             };
 
             _segments[i] = border;
             _segmentBrushes[i] = brush;
-            _segmentScales[i] = scale;
             SegmentsCanvas.Children.Add(border);
         }
 
@@ -364,7 +649,7 @@ public partial class FuelGaugeControl : UserControl
 
     private void RefreshSegments(bool animate)
     {
-        if (!_segmentsBuilt)
+        if (!_segmentsBuilt || _powerSurgeActive)
         {
             return;
         }
@@ -376,8 +661,12 @@ public partial class FuelGaugeControl : UserControl
             && HasData
             && !IsBlocked
             && !_isHovered
+            && !_animateNextSegmentColors
             && previous > active
             && previous - active <= 4;
+
+        var animateColors = _animateNextSegmentColors;
+        _animateNextSegmentColors = false;
 
         for (var i = 0; i < SegmentCount; i++)
         {
@@ -388,8 +677,31 @@ public partial class FuelGaugeControl : UserControl
             }
 
             var brush = _segmentBrushes[i];
+            var previousColor = brush.Color;
             brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
-            brush.Color = isActive ? _activeColor : _inactiveColor;
+            var targetColor = isActive ? _activeColor : _inactiveColor;
+
+            if (animateColors)
+            {
+                brush.Color = previousColor;
+                var beginMs = Math.Min(240, Math.Abs(isActive ? i : Math.Max(0, i - active)) * 16);
+                var colorFade = new ColorAnimation(previousColor, targetColor, TimeSpan.FromMilliseconds(260))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(beginMs),
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                };
+                colorFade.Completed += (_, _) =>
+                {
+                    brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+                    brush.Color = targetColor;
+                };
+                brush.BeginAnimation(SolidColorBrush.ColorProperty, colorFade);
+            }
+            else
+            {
+                brush.Color = targetColor;
+            }
+
             _segmentActive[i] = isActive;
 
             if (!isActive && allowBurn)
@@ -400,6 +712,89 @@ public partial class FuelGaugeControl : UserControl
 
         _activeCount = active;
         _hasRendered = true;
+        UpdateBlockGraceVisual();
+    }
+
+    /// <summary>Во время грейса блокировки крайнее левое деление шкалы подсвечивается и плавно пульсирует.</summary>
+    private void UpdateBlockGraceVisual()
+    {
+        if (!_segmentsBuilt)
+        {
+            return;
+        }
+
+        var segment = _segments[BlockGraceSegmentIndex];
+        var brush = _segmentBrushes[BlockGraceSegmentIndex];
+
+        if (_blockGraceActive && !_powerSurgeActive)
+        {
+            if (!_blockGraceHighlighted)
+            {
+                _blockGraceHighlighted = true;
+                brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            }
+
+            brush.Color = _activeColor;
+
+            if (!_isHovered)
+            {
+                StartBlockGraceBlink(segment);
+            }
+
+            return;
+        }
+
+        if (_blockGraceBlinkStarted)
+        {
+            StopBlockGraceBlink();
+        }
+
+        if (_blockGraceHighlighted)
+        {
+            _blockGraceHighlighted = false;
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            brush.Color = _segmentActive[BlockGraceSegmentIndex] ? _activeColor : _inactiveColor;
+        }
+    }
+
+    private void StartBlockGraceBlink(Border segment)
+    {
+        if (_blockGraceBlinkStarted)
+        {
+            return;
+        }
+
+        _blockGraceBlinkStarted = true;
+        segment.BeginAnimation(OpacityProperty, null);
+        segment.Opacity = 1d;
+        segment.BeginAnimation(
+            OpacityProperty,
+            new DoubleAnimation(1d, BlockGraceBlinkMinOpacity, TimeSpan.FromMilliseconds(BlockGraceBlinkPeriodMs))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
+    }
+
+    private void StopBlockGraceBlink(bool restoreOpacity = true)
+    {
+        if (!_blockGraceBlinkStarted)
+        {
+            return;
+        }
+
+        _blockGraceBlinkStarted = false;
+
+        if (!_segmentsBuilt)
+        {
+            return;
+        }
+
+        var segment = _segments[BlockGraceSegmentIndex];
+        var currentOpacity = segment.Opacity;
+        segment.BeginAnimation(OpacityProperty, null);
+        segment.Opacity = restoreOpacity ? 1d : currentOpacity;
     }
 
     private int ComputeActiveCount()
@@ -449,7 +844,7 @@ public partial class FuelGaugeControl : UserControl
 
     private void SetHovered(bool hovered)
     {
-        if (_isHovered == hovered)
+        if (_powerSurgeActive || _isHovered == hovered)
         {
             return;
         }
@@ -458,6 +853,7 @@ public partial class FuelGaugeControl : UserControl
 
         if (hovered)
         {
+            StopBlockGraceBlink(restoreOpacity: false);
             UpdateHoverContent();
             AnimateHoverText(show: true);
             AnimateSegmentsSequential(visible: false);
@@ -485,7 +881,16 @@ public partial class FuelGaugeControl : UserControl
             for (var i = 0; i < SegmentCount; i++)
             {
                 var durationMs = GetSegmentDurationMs(i);
-                AnimateSegmentVisibility(i, visible: true, beginMs, durationMs);
+                Action? completed = i == SegmentCount - 1 && _blockGraceActive
+                    ? () =>
+                    {
+                        if (_blockGraceActive && !_isHovered && _segmentsBuilt && IsLoaded)
+                        {
+                            StartBlockGraceBlink(_segments[BlockGraceSegmentIndex]);
+                        }
+                    }
+                    : null;
+                AnimateSegmentVisibility(i, visible: true, beginMs, durationMs, completed);
                 beginMs += durationMs;
             }
 
@@ -503,7 +908,8 @@ public partial class FuelGaugeControl : UserControl
     private int GetSegmentDurationMs(int index) =>
         _segmentActive[index] ? ActiveSegmentDurationMs : InactiveSegmentDurationMs;
 
-    private void AnimateSegmentVisibility(int index, bool visible, int beginMs, int durationMs)
+    private void AnimateSegmentVisibility(
+        int index, bool visible, int beginMs, int durationMs, Action? completed = null)
     {
         if (!_segmentsBuilt)
         {
@@ -511,47 +917,35 @@ public partial class FuelGaugeControl : UserControl
         }
 
         var border = _segments[index];
-        var scale = _segmentScales[index];
         var targetOpacity = visible ? 1 : 0;
-        var targetScale = visible ? 1 : 0.85;
 
         // Стартуем с текущего значения и возвращаем базе то же значение:
         // прерванный каскад не застревает полупрозрачным и не прыгает в конце задержки.
         var currentOpacity = border.Opacity;
-        var currentScale = scale.ScaleY;
 
         border.BeginAnimation(OpacityProperty, null);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         border.Opacity = currentOpacity;
-        scale.ScaleY = currentScale;
 
         var easing = new QuadraticEase { EasingMode = visible ? EasingMode.EaseOut : EasingMode.EaseIn };
         var duration = TimeSpan.FromMilliseconds(durationMs);
         var beginTime = TimeSpan.FromMilliseconds(beginMs);
 
-        border.BeginAnimation(
-            OpacityProperty,
-            new DoubleAnimation
-            {
-                From = currentOpacity,
-                To = targetOpacity,
-                Duration = duration,
-                BeginTime = beginTime,
-                FillBehavior = FillBehavior.HoldEnd,
-                EasingFunction = easing
-            });
+        var animation = new DoubleAnimation
+        {
+            From = currentOpacity,
+            To = targetOpacity,
+            Duration = duration,
+            BeginTime = beginTime,
+            FillBehavior = FillBehavior.HoldEnd,
+            EasingFunction = easing
+        };
 
-        scale.BeginAnimation(
-            ScaleTransform.ScaleYProperty,
-            new DoubleAnimation
-            {
-                From = currentScale,
-                To = targetScale,
-                Duration = duration,
-                BeginTime = beginTime,
-                FillBehavior = FillBehavior.HoldEnd,
-                EasingFunction = easing
-            });
+        if (completed is not null)
+        {
+            animation.Completed += (_, _) => completed();
+        }
+
+        border.BeginAnimation(OpacityProperty, animation);
     }
 
     /// <summary>
@@ -588,16 +982,22 @@ public partial class FuelGaugeControl : UserControl
             });
     }
 
-    /// <summary>Смена языка: подпись «Осталось сегодня до {0}:00» и данные hover-слоя пересобираются.</summary>
+    /// <summary>Смена языка: подпись шкалы и данные hover-слоя пересобираются.</summary>
     private void OnLocalizationChanged(object? sender, EventArgs e)
     {
-        HoverSummaryText.Text = L("GaugeSummary", LimiterConstants.ResetHourLocal);
+        UpdateHoverSummaryText();
         UpdateHoverContent();
     }
 
     private void UpdateHoverContent()
     {
         HoverDateText.Text = string.IsNullOrWhiteSpace(GameDay) ? "-" : GameDay;
+
+        if (_blockGraceActive && _blockGraceRemainingSeconds > 0)
+        {
+            HoverRemainingText.Text = LocalizedFormatting.MinutesSeconds(_blockGraceRemainingSeconds);
+            return;
+        }
 
         if (!HasData)
         {

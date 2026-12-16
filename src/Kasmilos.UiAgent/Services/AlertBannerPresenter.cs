@@ -17,8 +17,11 @@ public static class AlertBannerPresenter
         OverlayBannerWindow banner,
         AlertEvent alert,
         double gameStartedRemainingSeconds,
-        bool driveFinalMinuteCountdown = true)
+        bool driveFinalMinuteCountdown = true,
+        StatusSnapshot? snapshot = null)
     {
+        banner.ApplyPolicySnapshot(snapshot);
+
         switch (alert.Kind)
         {
             case AlertKinds.GameStarted:
@@ -44,18 +47,19 @@ public static class AlertBannerPresenter
                 break;
 
             case AlertKinds.Warn5:
+            {
+                var graceSeconds = ResolveGraceSeconds(alert, snapshot);
                 banner.ShowWarning(
                     AlertKinds.Warn5,
                     L("BannerWarn5Title"),
-                    L("BannerWarn5Message"),
+                    L("BannerWarn5Message", (int)Math.Round(graceSeconds / 60d)),
                     L("BannerAfkHint"));
                 break;
+            }
 
             case AlertKinds.Warn1Min:
                 banner.ShowFinalMinute(
-                    alert.GraceRemainingSeconds > 0
-                        ? alert.GraceRemainingSeconds
-                        : LimiterConstants.GracePeriodSeconds,
+                    ResolveGraceSeconds(alert, snapshot),
                     driveFinalMinuteCountdown);
                 break;
 
@@ -80,7 +84,7 @@ public static class AlertBannerPresenter
     }
 
     /// <summary>Событие с реалистичными данными для кнопок проверки в окне «Обслуживание».</summary>
-    public static AlertEvent CreatePreview(string kind)
+    public static AlertEvent CreatePreview(string kind, int resetHourLocal = LimiterConstants.ResetHourLocal)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -88,10 +92,17 @@ public static class AlertBannerPresenter
         {
             AlertKinds.GameStarted => new AlertEvent(kind, 0, PreviewGameName, null, now),
             AlertKinds.Warn1Min => new AlertEvent(kind, LimiterConstants.GracePeriodSeconds, null, null, now),
-            AlertKinds.PeriodBlocked => new AlertEvent(kind, 0, null, NextResetUtc(), now),
+            AlertKinds.PeriodBlocked => new AlertEvent(kind, 0, null, NextResetUtc(resetHourLocal), now),
             _ => new AlertEvent(kind, 0, null, null, now)
         };
     }
+
+    private static double ResolveGraceSeconds(AlertEvent alert, StatusSnapshot? snapshot) =>
+        alert.GraceRemainingSeconds > 0
+            ? alert.GraceRemainingSeconds
+            : snapshot is not null
+                ? LimiterConstants.GetGracePeriodSeconds(snapshot.ProtectionMode, snapshot.GracePeriodMinutes)
+                : LimiterConstants.GracePeriodSeconds;
 
     private static string BlockedTitle(DateTimeOffset? endsAtUtc)
     {
@@ -114,11 +125,13 @@ public static class AlertBannerPresenter
 
     private static string L(string key, params object?[] args) => LocalizationManager.Current.GetText(key, args);
 
-    private static DateTimeOffset NextResetUtc()
+    private static DateTimeOffset NextResetUtc(int resetHourLocal)
     {
         var now = DateTime.Now;
+        var resetHour = Math.Clamp(
+            resetHourLocal, LimiterConstants.MinResetHourLocal, LimiterConstants.MaxResetHourLocal);
         var resetLocal = new DateTime(
-            now.Year, now.Month, now.Day, LimiterConstants.ResetHourLocal, 0, 0, DateTimeKind.Unspecified);
+            now.Year, now.Month, now.Day, resetHour, 0, 0, DateTimeKind.Unspecified);
 
         if (resetLocal <= now)
         {

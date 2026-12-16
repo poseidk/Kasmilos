@@ -6,4 +6,7 @@
     <Project Path="src/Kasmilos.UiAgent/Kasmilos.UiAgent.csproj" />
     <Project Path="src/Kasmilos.Guard/Kasmilos.Guard.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kasmilos.Tests/Kasmilos.Tests.csproj" />
+  </Folder>
 </Solution>

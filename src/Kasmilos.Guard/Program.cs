@@ -1,8 +1,8 @@
 using Kasmilos.Shared;
 using Kasmilos.Guard;
 
-// CLI-режим задачи-страховщика: если идёт разблокировка — мгновенно отступаем,
-// иначе поднимаем обе службы и выходим.
+// Guardian task CLI mode: back off immediately during an unlock, otherwise bring
+// both services up and exit.
 if (args.Contains("--ensure-services", StringComparer.OrdinalIgnoreCase))
 {
     return RunEnsureServices();

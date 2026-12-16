@@ -19,6 +19,15 @@ public static class LocalizedFormatting
             : $"{totalMinutes} {MinutesShort()}";
     }
 
+    /// <summary>Обратный отсчет грейса блокировки в формате mm:ss (например, «4:59»).</summary>
+    public static string MinutesSeconds(double remainingSeconds)
+    {
+        var safeSeconds = double.IsFinite(remainingSeconds)
+            ? (int)Math.Ceiling(Math.Clamp(remainingSeconds, 0, LimiterConstants.BlockGraceSeconds))
+            : 0;
+        return $"{safeSeconds / 60}:{safeSeconds % 60:00}";
+    }
+
     /// <summary>Точный остаток для hover-слоя топливной шкалы: «2 ч 30 мин».</summary>
     public static string HoursMinutes(int totalMinutes)
     {

@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 namespace Kasmilos.Shared;
 
 /// <summary>
-/// Протокол обмена UiAgent ↔ CoreService по именованному каналу.
-/// Формат — NDJSON: ровно один JSON-объект на строку, кодировка UTF-8.
+/// UiAgent ↔ CoreService protocol over the named pipe.
+/// Format is NDJSON: exactly one JSON object per line, UTF-8.
 /// </summary>
 public static class PipeMessageTypes
 {
@@ -19,7 +19,7 @@ public static class PipeMessageTypes
     public const string RequestMaintenance = "RequestMaintenance";
     public const string CancelMaintenance = "CancelMaintenance";
 
-    // Регулярные правила расписания
+    // Recurring schedule rules
     public const string AddRecurringRule = "AddRecurringRule";
     public const string UpdateRecurringRule = "UpdateRecurringRule";
     public const string ToggleRecurringRule = "ToggleRecurringRule";
@@ -27,16 +27,23 @@ public static class PipeMessageTypes
     public const string CancelRecurringRulePending = "CancelRecurringRulePending";
 
     public const string GetSnapshot = "GetSnapshot";
+    public const string UpdateProtectionPolicy = "UpdateProtectionPolicy";
+    public const string CancelPendingLimit = "CancelPendingLimit";
 
-    // Экстренная разблокировка через длинную капчу
+    // Emergency unlock via the long captcha
     public const string RequestEmergencyChallenge = "RequestEmergencyChallenge";
     public const string SubmitEmergencyChallenge = "SubmitEmergencyChallenge";
 
-    // Мгновенная остановка служб и снятие защиты. Присутствует в DTO всегда,
-    // но обрабатывается CoreService строго под #if DEV_KILLSWITCH.
+    // Update system
+    public const string CheckUpdates = "CheckUpdates";
+    public const string StartUpdate = "StartUpdate";
+    public const string GetUpdateState = "GetUpdateState";
+
+    // Immediate service stop and protection removal. Always present in the DTO,
+    // but CoreService handles it strictly under #if DEBUG.
     public const string DevForceStopServices = "DevForceStopServices";
 
-    // Одноразовое сообщение от процесса, запущенного через IFEO-перехватчик
+    // One-shot message from a process spawned by the IFEO interceptor
     public const string BlockedLaunchAttempt = "BlockedLaunchAttempt";
 
     // CoreService -> UiAgent
@@ -47,14 +54,15 @@ public static class PipeMessageTypes
     public const string ShutdownAgent = "ShutdownAgent";
     public const string EmergencyChallengeIssued = "EmergencyChallengeIssued";
     public const string EmergencyUnlockResult = "EmergencyUnlockResult";
+    public const string UpdateState = "UpdateState";
 
-    // Понятная причина отклоненной команды (например, отмена блокировки уже запрещена по времени).
+    // Human-readable reason for a rejected command (e.g. the block can no longer be cancelled).
     public const string CommandError = "CommandError";
 }
 
 /// <summary>
-/// Тексты, которыми CoreService отвечает на попытку экстренной разблокировки.
-/// Вынесены в Shared, чтобы UiAgent мог различать исходы без разбора строк на месте.
+/// Texts CoreService returns for emergency unlock attempts.
+/// Kept in Shared so UiAgent can distinguish outcomes without parsing strings locally.
 /// </summary>
 public static class EmergencyChallengeMessages
 {
@@ -88,13 +96,13 @@ public static class PipeJson
 }
 
 /// <summary>
-/// Сыгранное время по одной игре за текущие игровые сутки.
-/// <see cref="Name"/> — имя .exe без пути и расширения, в том же виде, что и активная игра в снимке.
+/// Play time for one game in the current game day.
+/// <see cref="Name"/> is the .exe name without path or extension, matching the active game in the snapshot.
 /// </summary>
 public sealed record GameUsageEntry(string Name, int Seconds);
 
 /// <summary>
-/// Сообщение от UiAgent к CoreService. Поля заполняются в зависимости от <see cref="Type"/>.
+/// Message from UiAgent to CoreService. Populated fields depend on <see cref="Type"/>.
 /// </summary>
 public sealed class ClientMessage
 {
@@ -130,10 +138,22 @@ public sealed class ClientMessage
     // SubmitEmergencyChallenge
     public Guid? ChallengeId { get; set; }
     public string? Answer { get; set; }
+
+    // UpdateProtectionPolicy (null = keep current value)
+    public ProtectionMode? ProtectionMode { get; set; }
+    public int? LimitIncreaseDelayHours { get; set; }
+    public int? ScheduleWeakeningDelayHours { get; set; }
+    public int? BlockCancelCutoffHours { get; set; }
+    public int? ResetHourLocal { get; set; }
+    public int? SoftUnlockDelayHours { get; set; }
+    public int? GracePeriodMinutes { get; set; }
+
+    // CheckUpdates: true forces a manual check bypassing the 3-day interval.
+    public bool? Manual { get; set; }
 }
 
 /// <summary>
-/// Сообщение от CoreService к UiAgent. Поля заполняются в зависимости от <see cref="Type"/>.
+/// Message from CoreService to UiAgent. Populated fields depend on <see cref="Type"/>.
 /// </summary>
 public sealed class ServerMessage
 {
@@ -144,6 +164,12 @@ public sealed class ServerMessage
     public double PlayedSecondsToday { get; set; }
     public double RemainingSeconds { get; set; }
     public double GraceRemainingSeconds { get; set; }
+
+    // Grace period of an active block (5 minutes for games already running).
+    // Defaults of 0/false keep compatibility with JSON from the previous service version.
+    public double BlockGraceRemainingSeconds { get; set; }
+    public bool IsBlockGraceActive { get; set; }
+
     public bool IsCurrentlyBlocked { get; set; }
     public DateTimeOffset? CurrentBlockEndsAtUtc { get; set; }
     public DateOnly CurrentGameDay { get; set; }
@@ -151,13 +177,22 @@ public sealed class ServerMessage
     public bool IsAfk { get; set; }
     public List<string> ActiveGames { get; set; } = [];
 
-    // Основной игровой сеанс: первая запущенная игра и время с момента ее обнаружения.
-    // Дефолты (null/0) сохраняют совместимость с JSON от службы предыдущей версии.
+    // Protection policy. Initializers keep compatibility with an older Core.
+    public ProtectionMode ProtectionMode { get; set; } = ProtectionMode.Soft;
+    public int LimitIncreaseDelayHours { get; set; } = LimiterConstants.IncreaseDelayHours;
+    public int ScheduleWeakeningDelayHours { get; set; } = LimiterConstants.RecurringWeakeningDelayHours;
+    public int BlockCancelCutoffHours { get; set; } = LimiterConstants.CustomDateCancelCutoffHours;
+    public int ResetHourLocal { get; set; } = LimiterConstants.ResetHourLocal;
+    public int SoftUnlockDelayHours { get; set; } = LimiterConstants.DefaultSoftUnlockDelayHours;
+    public int GracePeriodMinutes { get; set; } = LimiterConstants.DefaultGracePeriodMinutes;
+
+    // Primary game session: the first game launched and the time since it was detected.
+    // Defaults (null/0) keep compatibility with JSON from the previous service version.
     public string? PrimaryActiveGame { get; set; }
     public int ActiveSessionSeconds { get; set; }
 
-    // Пассивная сводка по играм за текущие сутки: только игры с ненулевым временем,
-    // по убыванию секунд, затем по имени. Пустой список сохраняет совместимость со старым Core.
+    // Per-game summary for the current day: only games with non-zero time, sorted by
+    // seconds descending, then by name. An empty list keeps compatibility with an older Core.
     public List<GameUsageEntry> TodayGameUsage { get; set; } = [];
 
     public int? PendingLimitMinutes { get; set; }
@@ -186,4 +221,7 @@ public sealed class ServerMessage
     // EmergencyUnlockResult
     public bool Success { get; set; }
     public string? Message { get; set; }
+
+    // UpdateState / StatusSnapshot
+    public UpdateStateSnapshot? Update { get; set; }
 }

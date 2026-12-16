@@ -9,7 +9,7 @@ namespace Kasmilos.Setup;
 /// </summary>
 internal sealed class DevSetupState
 {
-    private const string PackageVersion = "1.1.0";
+    private const string PackageVersion = "0.9.1";
 
     private const int StepDelayMs = 210;
 

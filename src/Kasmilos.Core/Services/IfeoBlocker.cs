@@ -1,13 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using Kasmilos.Shared;
 using Microsoft.Win32;
 
 namespace Kasmilos.Core.Services;
 
 /// <summary>
-/// Точечная блокировка запуска через Image File Execution Options.
-/// Трогаем только заранее известные .exe игр и только собственные подключи <c>Kasmilos_*</c>,
-/// причем в обеих ветках реестра: 32-битный Steam читает WOW64-представление.
+/// Targeted launch blocking through Image File Execution Options.
+/// Only known game .exe files and our own <c>Kasmilos_*</c> subkeys are touched, in both
+/// registry views: 32-bit Steam reads the WOW64 view.
 /// </summary>
 public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
 {
@@ -20,8 +21,33 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
 
     private static readonly RegistryView[] RegistryViews = [RegistryView.Registry64, RegistryView.Registry32];
 
+    private static readonly HashSet<string> ForbiddenExecutableNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer.exe",
+        "winlogon.exe",
+        "lsass.exe",
+        "csrss.exe",
+        "smss.exe",
+        "services.exe",
+        "svchost.exe",
+        "dwm.exe",
+        "taskmgr.exe",
+        "cmd.exe",
+        "powershell.exe",
+        "pwsh.exe",
+        "conhost.exe",
+        "consent.exe",
+        "mmc.exe",
+        "regedit.exe",
+        "Kasmilos.Core.exe",
+        "Kasmilos.Guard.exe",
+        "Kasmilos.UiAgent.exe",
+        "KasmilosSetup.exe",
+        "KasmilosUninstaller.exe"
+    };
+
     /// <summary>
-    /// Включает или снимает IFEO-перехват для указанных исполняемых файлов.
+    /// Enables or removes IFEO hooks for the given executables.
     /// </summary>
     public void SyncBlockedExecutables(IEnumerable<string> exePaths, string uiAgentPath, bool blockActive)
     {
@@ -37,7 +63,19 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
             return;
         }
 
-        var paths = NormalizePaths(exePaths);
+        var normalized = NormalizePaths(exePaths);
+        var paths = new List<string>(normalized.Count);
+        foreach (var path in normalized)
+        {
+            if (IsForbiddenExecutable(path))
+            {
+                logger.LogWarning("IFEO blocking refused for protected executable {Path}", path);
+                continue;
+            }
+
+            paths.Add(path);
+        }
+
         if (paths.Count == 0)
         {
             return;
@@ -75,7 +113,7 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
             paths.Count, blocked);
     }
 
-    /// <summary>Снимает все подключи Kasmilos_ и удаляет опустевшие ключи exe-файлов.</summary>
+    /// <summary>Removes all Kasmilos_ subkeys and deletes emptied exe keys.</summary>
     public int RemoveAllHooks()
     {
         var removed = ClearAll(message => logger.LogInformation("{Message}", message));
@@ -88,8 +126,8 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
     }
 
     /// <summary>
-    /// Удаляет все подключи Kasmilos_ (используется в том числе из <c>--clear-ifeo</c>).
-    /// Возвращает число удаленных подключей.
+    /// Removes all Kasmilos_ subkeys, including from <c>--clear-ifeo</c>.
+    /// Returns the number of removed subkeys.
     /// </summary>
     public static int ClearAll(Action<string>? log = null)
     {
@@ -150,6 +188,11 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
 
     private static bool BlockExecutable(RegistryKey ifeo, string fullPath, string debuggerCommand)
     {
+        if (IsForbiddenExecutable(fullPath))
+        {
+            return false;
+        }
+
         var exeName = Path.GetFileName(fullPath);
         if (string.IsNullOrEmpty(exeName))
         {
@@ -170,7 +213,7 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
             return false;
         }
 
-        // Точный путь без кавычек: по нему фильтром отсекаются одноименные .exe из других папок.
+        // Exact unquoted path: the filter uses it to skip same-named .exe files in other folders.
         hookKey.SetValue(FilterFullPathValueName, fullPath, RegistryValueKind.String);
         hookKey.SetValue(DebuggerValueName, debuggerCommand, RegistryValueKind.String);
 
@@ -215,11 +258,50 @@ public sealed class IfeoBlocker(ILogger<IfeoBlocker> logger)
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                // путь непригоден для IFEO — пропускаем
+                // Path is unusable for IFEO; skip it.
             }
         }
 
         return result;
+    }
+
+    private static bool IsForbiddenExecutable(string fullPath)
+    {
+        var exeName = Path.GetFileName(fullPath);
+        if (!string.IsNullOrEmpty(exeName) && ForbiddenExecutableNames.Contains(exeName))
+        {
+            return true;
+        }
+
+        var windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return IsUnderDirectory(fullPath, windowsDir)
+            || IsUnderDirectory(fullPath, LimiterConstants.InstallDirectory)
+            || IsUnderDirectory(fullPath, LimiterConstants.DataDirectory);
+    }
+
+    private static bool IsUnderDirectory(string fullPath, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            return false;
+        }
+
+        try
+        {
+            var normalizedDir = Path.GetFullPath(directory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var normalizedPath = Path.GetFullPath(fullPath);
+
+            return normalizedPath.StartsWith(normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(
+                    normalizedPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    normalizedDir,
+                    StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     private static string ComputeHookSuffix(string fullPath)

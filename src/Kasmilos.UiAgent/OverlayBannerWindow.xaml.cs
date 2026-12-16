@@ -59,6 +59,8 @@ public partial class OverlayBannerWindow : Window
     private bool _hiding;
     private int _shownGeneration;
     private double _countdownSeconds;
+    private int _resetHourLocal = LimiterConstants.ResetHourLocal;
+    private int _limitIncreaseDelayHours = LimiterConstants.IncreaseDelayHours;
 
     public OverlayBannerWindow()
     {
@@ -141,7 +143,9 @@ public partial class OverlayBannerWindow : Window
         _mode = BannerMode.FinalMinute;
         PrepareContent();
 
-        TitleText.Text = L("BannerFinalMinuteTitle");
+        TitleText.Text = L(
+            "BannerFinalMinuteTitle",
+            Math.Max(1, (int)Math.Round(Math.Max(0, graceSeconds) / 60d)));
         TitleText.FontSize = ThemeResources.GetFontSize("FontSizeBannerTitleEmphasis");
         MessageText.Text = L("BannerFinalMinuteMessage");
         HintText.Text = L("BannerFinalMinuteHint");
@@ -185,7 +189,7 @@ public partial class OverlayBannerWindow : Window
 
         TitleText.Text = L("BannerLimitTitle");
         TitleText.FontSize = ThemeResources.GetFontSize("FontSizeBannerTitleLarge");
-        MessageText.Text = L("BannerLimitMessage");
+        UpdateLimitReachedMessage();
 
         AccentBar.Background = DangerAccentBrush;
         BannerRoot.BorderThickness = ThemeResources.GetThickness("BorderThicknessBannerEmphasis");
@@ -224,7 +228,29 @@ public partial class OverlayBannerWindow : Window
     /// Обновляет отсчет из свежего снимка. Снимки с нулевым грейсом не перезапускают баннер
     /// 1 минуты и не перебивают уже показанный баннер 0 минут.
     /// </summary>
-    public void ApplySnapshot(StatusSnapshot snapshot) => UpdateFinalMinute(snapshot.GraceRemainingSeconds);
+    public void ApplySnapshot(StatusSnapshot snapshot)
+    {
+        ApplyPolicySnapshot(snapshot);
+        UpdateFinalMinute(snapshot.GraceRemainingSeconds);
+    }
+
+    /// <summary>Актуальные параметры политики для текстов баннеров (час сброса и задержка повышения лимита).</summary>
+    public void ApplyPolicySnapshot(StatusSnapshot? snapshot)
+    {
+        _resetHourLocal = snapshot?.ResetHourLocal ?? LimiterConstants.ResetHourLocal;
+        _limitIncreaseDelayHours = snapshot?.LimitIncreaseDelayHours ?? LimiterConstants.IncreaseDelayHours;
+
+        if (_mode == BannerMode.LimitReached && !_hiding)
+        {
+            UpdateLimitReachedMessage();
+        }
+    }
+
+    private void UpdateLimitReachedMessage() =>
+        MessageText.Text = L(
+            "BannerLimitMessage",
+            $"{_resetHourLocal:00}:00",
+            _limitIncreaseDelayHours);
 
     /// <summary>Немедленно скрывает баннер (используется при завершении приложения).</summary>
     public void HideBanner()

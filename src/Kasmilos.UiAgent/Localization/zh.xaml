@@ -24,7 +24,8 @@
     <x:Static x:Key="GuardStartWaiting" Member="sys:String.Empty" />
     <x:Static x:Key="GuardStartNoConnection" Member="sys:String.Empty" />
     <x:Static x:Key="StatusInGame" Member="sys:String.Empty" />
-    <x:Static x:Key="StatusPeriodBlocked" Member="sys:String.Empty" />
+    <sys:String x:Key="StatusPeriodBlocked">封锁时段持续至 {0}</sys:String>
+    <sys:String x:Key="StatusPeriodBlockedCloseGame">请关闭正在运行的游戏</sys:String>
     <x:Static x:Key="StatusDailyLimitExhausted" Member="sys:String.Empty" />
     <x:Static x:Key="StatusTodayLabel" Member="sys:String.Empty" />
     <x:Static x:Key="StatusTodayMore" Member="sys:String.Empty" />
@@ -46,6 +47,8 @@
     <x:Static x:Key="LimitChangedPassive" Member="sys:String.Empty" />
     <x:Static x:Key="LimitAppliedOffline" Member="sys:String.Empty" />
     <x:Static x:Key="LimitRequestSent" Member="sys:String.Empty" />
+    <sys:String x:Key="LimitPendingCancel">取消？</sys:String>
+    <sys:String x:Key="LimitPendingCancelFailed">无法取消待生效的限额。</sys:String>
     <x:Static x:Key="ErrorNoServiceLimit" Member="sys:String.Empty" />
     <x:Static x:Key="ConfirmLimitTitle" Member="sys:String.Empty" />
     <x:Static x:Key="ConfirmLimitType" Member="sys:String.Empty" />
@@ -109,8 +112,27 @@
     <x:Static x:Key="SettingsTitle" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsTabNotifications" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsTabFolders" Member="sys:String.Empty" />
-    <x:Static x:Key="SettingsTabUnlock" Member="sys:String.Empty" />
+    <sys:String x:Key="SettingsTabUnlock">限制</sys:String>
     <x:Static x:Key="SettingsTabUpdates" Member="sys:String.Empty" />
+    <sys:String x:Key="SettingsModeSectionTitle">保护模式</sys:String>
+    <sys:String x:Key="SettingsModeSoft">Soft</sys:String>
+    <sys:String x:Key="SettingsModeHard">Hard</sys:String>
+    <sys:String x:Key="SettingsModeSwitchTooltip">切换保护模式</sys:String>
+    <sys:String x:Key="SettingsModeHardLockedTooltip">Hard 模式下已锁定切换开关</sys:String>
+    <sys:String x:Key="SettingsSoftSectionTitle">Soft 参数</sys:String>
+    <sys:String x:Key="SettingsSoftResetHourLabel">每日重置</sys:String>
+    <sys:String x:Key="SettingsSoftUnlockDelayLabel">解除保护</sys:String>
+    <sys:String x:Key="SettingsSoftGracePeriodLabel">退出宽限时间</sys:String>
+    <sys:String x:Key="SettingsHoursUnit">小时</sys:String>
+    <sys:String x:Key="SettingsMinutesUnit">分钟</sys:String>
+    <sys:String x:Key="SettingsFrictionSectionTitle">摩擦计时器</sys:String>
+    <sys:String x:Key="SettingsFrictionLimitIncrease">提高限额</sys:String>
+    <sys:String x:Key="SettingsFrictionScheduleWeakening">削弱日程</sys:String>
+    <sys:String x:Key="SettingsFrictionBlockCancel">取消封锁</sys:String>
+    <sys:String x:Key="SettingsPolicyReset">重置</sys:String>
+    <sys:String x:Key="SettingsPolicyApplyErrorNoService">无法连接到 CoreService，设置未应用。</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmPrompt">确定？</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmYes">是</sys:String>
     <x:Static x:Key="SettingsVolumeLabel" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsVolumeShort" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsVolumeTooltip" Member="sys:String.Empty" />
@@ -133,9 +155,9 @@
     <x:Static x:Key="SettingsFoldersCustom" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsFoldersEmpty" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsFolderRemove" Member="sys:String.Empty" />
-    <x:Static x:Key="SettingsMaintenanceTitle" Member="sys:String.Empty" />
-    <x:Static x:Key="SettingsMaintenanceHint" Member="sys:String.Empty" />
-    <x:Static x:Key="SettingsMaintenanceRequest" Member="sys:String.Empty" />
+    <sys:String x:Key="SettingsMaintenanceTitle">定时解除保护</sys:String>
+    <sys:String x:Key="SettingsMaintenanceHint">在 Soft 模式下，保护将在所选延迟后自动解除。</sys:String>
+    <sys:String x:Key="SettingsMaintenanceRequest">请求解除保护</sys:String>
     <x:Static x:Key="SettingsMaintenanceCancel" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsEmergencyTitle" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsEmergencyHint" Member="sys:String.Empty" />
@@ -143,11 +165,32 @@
     <x:Static x:Key="SettingsUpdatesTitle" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsUpdatesCurrent" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsUpdatesHint" Member="sys:String.Empty" />
+    <sys:String x:Key="SettingsUpdatesCheckButton">Check for updates</sys:String>
+    <sys:String x:Key="SettingsUpdatesActualPill">Actual</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedPill">Outdated</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpToDate">Up to date</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedNote">A new version is available</sys:String>
+    <sys:String x:Key="SettingsUpdatesOptionalPill">Optional</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalPill">Critical</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpdateButton">Update</sys:String>
+    <sys:String x:Key="SettingsUpdatesVerifying">Verifying</sys:String>
+    <sys:String x:Key="SettingsUpdatesGameRunning">Close the game to install the update</sys:String>
+    <sys:String x:Key="SettingsUpdatesInfoTooltip">What's new</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalButtonTooltip">Critical update available</sys:String>
+    <sys:String x:Key="SettingsUpdatesDevLabel">States</sys:String>
+    <sys:String x:Key="SettingsUpdatesNoSummary">No changelog provided</sys:String>
+    <x:Static x:Key="SettingsUpdatesCheckFailed" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUpdatesUpdateFailed" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUpdatesSignatureFailed" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUpdatesManifestInvalid" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUpdatesExperimentalWarning" Member="sys:String.Empty" />
+    <x:Static x:Key="ExperimentalVersionTooltip" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUnlockExperimentalHintLine1" Member="sys:String.Empty" />
+    <x:Static x:Key="SettingsUnlockExperimentalHintLine2" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsCheckSound" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsAddFolder" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsSoundUnchecked" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsFolderRemovalHint" Member="sys:String.Empty" />
-    <x:Static x:Key="SettingsAutoDevice" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsNoDevices" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsSoundPlaying" Member="sys:String.Empty" />
     <x:Static x:Key="SettingsSoundPlayed" Member="sys:String.Empty" />
@@ -170,7 +213,7 @@
     <x:Static x:Key="UnlockRequestedPassive" Member="sys:String.Empty" />
     <x:Static x:Key="UnlockOffline" Member="sys:String.Empty" />
     <x:Static x:Key="ErrorNoServiceUnlock" Member="sys:String.Empty" />
-    <x:Static x:Key="UnlockRequested" Member="sys:String.Empty" />
+    <sys:String x:Key="UnlockRequested">请求已接受：保护将在 {0} 小时后解除。</sys:String>
     <x:Static x:Key="UnlockCancelledPassive" Member="sys:String.Empty" />
     <x:Static x:Key="UnlockCancelledOffline" Member="sys:String.Empty" />
     <x:Static x:Key="UnlockCancelled" Member="sys:String.Empty" />
@@ -228,7 +271,9 @@
     <x:Static x:Key="BannerEventUnknown" Member="sys:String.Empty" />
     <x:Static x:Key="DayToday" Member="sys:String.Empty" />
     <x:Static x:Key="DayTomorrow" Member="sys:String.Empty" />
-    <x:Static x:Key="GaugeSummary" Member="sys:String.Empty" />
+    <sys:String x:Key="GaugeSummary">今日剩余时间至 {0}:00</sys:String>
+    <sys:String x:Key="GaugeSummaryBlocked">距离封锁结束：{0}</sys:String>
+    <x:Static x:Key="GaugeSummaryBlockGrace" Member="sys:String.Empty" />
     <x:Static x:Key="GaugeNoData" Member="sys:String.Empty" />
 
     <x:Static x:Key="ScheduleModalTitle" Member="sys:String.Empty" />
@@ -276,6 +321,36 @@
     <x:Static x:Key="CustomBlockPresetEvening" Member="sys:String.Empty" />
     <x:Static x:Key="CustomBlockCancelUntil" Member="sys:String.Empty" />
     <x:Static x:Key="CustomBlockCancelWarning" Member="sys:String.Empty" />
+    <sys:String x:Key="SettingsFeedbackText">发现错误或有改进建议？请通过</sys:String>
+    <sys:String x:Key="SettingsFeedbackLink">Google 表单</sys:String>
+    <sys:String x:Key="SettingsFeedbackUrl">https://forms.gle/rHNe7NSMatVCGdoK6</sys:String>
+    <sys:String x:Key="ScheduleHintDuplicate">该规则已存在。</sys:String>
+
+    <!-- ===== 导览（spotlight 教程） ===== -->
+    <sys:String x:Key="OnboardingNext">下一步</sys:String>
+    <sys:String x:Key="OnboardingFinish">完成</sys:String>
+    <sys:String x:Key="OnboardingSkip">跳过</sys:String>
+    <sys:String x:Key="OnboardingDevStart">开始导览</sys:String>
+    <sys:String x:Key="OnboardingStep1Title">状态与每日限额</sys:String>
+    <sys:String x:Key="OnboardingStep1Body">将鼠标悬停在进度条上可隐藏磁贴并查看今日详细汇总。每日限额也在此设置：减少限额立即生效，增加限额需等待计时结束后才会生效。</sys:String>
+    <sys:String x:Key="OnboardingStep21Title">日程与屏蔽</sys:String>
+    <sys:String x:Key="OnboardingStep21Body">这里可直接看到生效的定期时段和一次性屏蔽队列，状态实时更新。</sys:String>
+    <sys:String x:Key="OnboardingStep22Title">定期日程</sys:String>
+    <sys:String x:Key="OnboardingStep22Body">分别为工作日和周末设置重复的禁止时段。启用保护后，无法立即削弱日程。</sys:String>
+    <sys:String x:Key="OnboardingStep23Title">一次性屏蔽</sys:String>
+    <sys:String x:Key="OnboardingStep23Body">一次性屏蔽适用于截止日期、游戏时段或重要日子。计划时段会排队并在到点后自动生效。</sys:String>
+    <sys:String x:Key="OnboardingStep31Title">Output devices and volume</sys:String>
+    <sys:String x:Key="OnboardingStep31Body">Choose the primary device and headphones for sound alerts. Alert volume is adjusted right here in the upper-right corner.</sys:String>
+    <sys:String x:Key="OnboardingStep32Title">Alert preview</sys:String>
+    <sys:String x:Key="OnboardingStep32Body">Check in advance how pop-up warnings look and how the signal sounds before the limit ends or a block starts, so you can save your game calmly.</sys:String>
+    <sys:String x:Key="OnboardingStep41Title">Soft and Hard modes</sys:String>
+    <sys:String x:Key="OnboardingStep41Body">This switch sets how strict protection is: Soft allows timed removal and flexible settings, while Hard locks them and can only be unlocked via CAPTCHA.</sys:String>
+    <sys:String x:Key="OnboardingStep42Title">Settings and friction timers</sys:String>
+    <sys:String x:Key="OnboardingStep42Body">On the right you can configure Soft options (day reset, unlock delay, exit grace time) and friction timers. While protection is off, changes apply immediately.</sys:String>
+    <sys:String x:Key="OnboardingStep43Title">Unlock methods</sys:String>
+    <sys:String x:Key="OnboardingStep43Body">On the left are the ways to disable protection: the scheduled timer (Soft mode only) and unlock via CAPTCHA.</sys:String>
+    <sys:String x:Key="OnboardingStep5Title">启动保护</sys:String>
+    <sys:String x:Key="OnboardingStep5Body">参数设置完成后，在此激活保护。Kasmilos 会最小化到托盘，即使电脑重启后也会继续自动监控限额。</sys:String>
 
 
 </ResourceDictionary>

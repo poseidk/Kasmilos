@@ -12,6 +12,7 @@
     <SolidColorBrush x:Key="SurfaceInputBrush" Color="#13151A" />
     <SolidColorBrush x:Key="SurfaceOverlayBrush" Color="#B3090A0D" />
     <SolidColorBrush x:Key="SurfaceDisabledOverlayBrush" Color="#99101114" />
+    <SolidColorBrush x:Key="PowerOffVeilBrush" Color="#66101114" />
 
     <!-- Границы -->
     <SolidColorBrush x:Key="BorderSubtleBrush" Color="#242832" />
@@ -29,6 +30,8 @@
     <SolidColorBrush x:Key="AccentPrimaryBrush" Color="#E5A93C" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#F0B952" />
     <SolidColorBrush x:Key="AccentPressedBrush" Color="#CC932E" />
+    <!-- Сплошной приглушенный янтарь: неактивная/ожидающая подтверждения «Применить» и рамка выезжающей «Да». -->
+    <SolidColorBrush x:Key="AccentDimmedBrush" Color="#7F612C" />
     <SolidColorBrush x:Key="AccentSubtleBrush" Color="#26E5A93C" />
 
     <!-- Контролы: фон и рамка вторичных кнопок заметно отделяются от SurfaceElevatedBrush и SurfaceCardBrush -->

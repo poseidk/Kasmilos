@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using Kasmilos.Shared;
 
 namespace Kasmilos.Core.Services;
 
@@ -10,45 +12,94 @@ namespace Kasmilos.Core.Services;
 public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
 {
     private const uint ProcessTerminate = 0x0001;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
     private const long SoftCloseTimeoutMs = 5000;
+    private const int ImagePathBufferChars = 4096;
+
+    private enum KillOutcome
+    {
+        Terminated,
+        Denied,
+        Refused
+    }
+
+    private static readonly HashSet<string> CriticalSystemProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "csrss.exe", "lsass.exe", "smss.exe", "wininit.exe", "winlogon.exe",
+        "services.exe", "svchost.exe", "explorer.exe", "dwm.exe"
+    };
+
+    private static readonly string[] ProtectedDirectories = BuildProtectedDirectories();
 
     private readonly object _gate = new();
 
-    // PID -> TickCount64 отправки мягкого закрытия
-    private readonly Dictionary<int, long> _softCloseSentAt = [];
+    // PID -> (путь игры, TickCount64 отправки мягкого закрытия)
+    private readonly Dictionary<int, (string Path, long SentAt)> _softCloseSentAt = [];
 
-    // PID, которые не удалось завершить (kernel-античит) — сворачиваем окно каждый тик
-    private readonly HashSet<int> _protectedPids = [];
+    // PID -> путь образа процесса, который не удалось завершить (kernel-античит) — сворачиваем окно каждый тик.
+    // Путь хранится, чтобы переиспользование PID не распространяло защиту на другой процесс.
+    private readonly Dictionary<int, string> _protectedPids = [];
 
     /// <summary>
-    /// Завершает процесс немедленно. Возвращает false, если нет прав (например, процесс защищен античитом).
+    /// Завершает процесс немедленно. Возвращает false, если нет прав, путь образа не совпал
+    /// с ожидаемым или процесс защищён (системный/античит).
     /// </summary>
-    public bool KillImmediate(int pid)
+    public bool KillImmediate(int pid, string? expectedPath = null) =>
+        KillImmediateCore(pid, expectedPath) == KillOutcome.Terminated;
+
+    private KillOutcome KillImmediateCore(int pid, string? expectedPath)
     {
-        if (pid <= 0)
+        if (pid <= 4 || pid == Environment.ProcessId)
         {
-            return false;
+            logger.LogWarning("Refusing to terminate protected system/self PID={Pid}", pid);
+            return KillOutcome.Refused;
         }
 
-        var handle = OpenProcess(ProcessTerminate, false, pid);
+        var handle = OpenProcess(ProcessQueryLimitedInformation | ProcessTerminate, false, pid);
         if (handle == IntPtr.Zero)
         {
             logger.LogWarning(
-                "OpenProcess(PROCESS_TERMINATE) denied for PID={Pid}, Win32 error {Error}", pid, Marshal.GetLastWin32Error());
-            return false;
+                "OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_TERMINATE) denied for PID={Pid}, Win32 error {Error}",
+                pid, Marshal.GetLastWin32Error());
+            return KillOutcome.Denied;
         }
 
         try
         {
+            var imagePath = TryGetProcessImagePath(handle, out var pathError);
+            if (string.IsNullOrEmpty(imagePath))
+            {
+                logger.LogWarning(
+                    "Refusing to terminate PID={Pid}: failed to read process image path, Win32 error {Error}",
+                    pid, pathError);
+                return KillOutcome.Refused;
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedPath)
+                && !PathsEqual(imagePath, expectedPath))
+            {
+                logger.LogWarning(
+                    "Refusing to terminate PID={Pid}: image path {Actual} does not match expected {Expected} (PID reuse guard)",
+                    pid, imagePath, expectedPath);
+                return KillOutcome.Refused;
+            }
+
+            if (IsProtectedProcess(pid, imagePath))
+            {
+                logger.LogWarning("Refusing to terminate protected process PID={Pid} ({Path})", pid, imagePath);
+                return KillOutcome.Refused;
+            }
+
             if (TerminateProcess(handle, 1))
             {
-                logger.LogInformation("Terminated game process PID={Pid}", pid);
-                return true;
+                logger.LogInformation("Terminated game process PID={Pid} ({Path})", pid, imagePath);
+                return KillOutcome.Terminated;
             }
 
             logger.LogWarning(
-                "TerminateProcess failed for PID={Pid}, Win32 error {Error}", pid, Marshal.GetLastWin32Error());
-            return false;
+                "TerminateProcess failed for PID={Pid} ({Path}), Win32 error {Error}",
+                pid, imagePath, Marshal.GetLastWin32Error());
+            return KillOutcome.Denied;
         }
         finally
         {
@@ -78,38 +129,44 @@ public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
 
         lock (_gate)
         {
-            Prune(_softCloseSentAt, gamesByPid);
-            Prune(_protectedPids, gamesByPid);
+            PruneSoftClose(gamesByPid);
+            PruneProtected(gamesByPid);
 
             softCloseBatch = [];
 
             foreach (var (pid, path) in gamesByPid)
             {
-                if (_protectedPids.Contains(pid))
+                if (_protectedPids.TryGetValue(pid, out var protectedPath) && PathsEqual(protectedPath, path))
                 {
                     continue;
                 }
 
-                if (_softCloseSentAt.TryGetValue(pid, out var sentAt))
+                if (_softCloseSentAt.TryGetValue(pid, out var pending))
                 {
-                    // Мягкое закрытие уже отправлено: ждем 5 c, потом завершаем принудительно.
-                    if (now - sentAt < SoftCloseTimeoutMs)
+                    if (!PathsEqual(pending.Path, path))
                     {
+                        _softCloseSentAt.Remove(pid);
+                    }
+                    else if (now - pending.SentAt < SoftCloseTimeoutMs)
+                    {
+                        // Мягкое закрытие уже отправлено: ждем 5 c, потом завершаем принудительно.
                         continue;
                     }
-
-                    _softCloseSentAt.Remove(pid);
-                    if (!KillImmediate(pid))
+                    else
                     {
-                        MarkProtectedLocked(pid, path);
-                    }
+                        _softCloseSentAt.Remove(pid);
+                        if (KillImmediateCore(pid, path) == KillOutcome.Denied)
+                        {
+                            MarkProtectedLocked(pid, path);
+                        }
 
-                    continue;
+                        continue;
+                    }
                 }
 
                 if (immediate)
                 {
-                    if (!KillImmediate(pid))
+                    if (KillImmediateCore(pid, path) == KillOutcome.Denied)
                     {
                         MarkProtectedLocked(pid, path);
                     }
@@ -122,10 +179,10 @@ public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
 
             foreach (var pid in softCloseBatch)
             {
-                _softCloseSentAt[pid] = now;
+                _softCloseSentAt[pid] = (gamesByPid[pid], now);
             }
 
-            minimizeBatch = _protectedPids.ToList();
+            minimizeBatch = _protectedPids.Keys.ToList();
         }
 
         if (softCloseBatch.Count > 0)
@@ -143,7 +200,7 @@ public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
 
     private void MarkProtectedLocked(int pid, string path)
     {
-        if (!_protectedPids.Add(pid))
+        if (!_protectedPids.TryAdd(pid, NormalizeForCompare(path)))
         {
             return;
         }
@@ -153,17 +210,130 @@ public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
             "Cannot terminate PID={Pid} ({Path}) — process looks protected; falling back to window minimize", pid, path);
     }
 
-    private static void Prune(Dictionary<int, long> map, Dictionary<int, string> gamesByPid)
+    private void PruneSoftClose(Dictionary<int, string> gamesByPid)
     {
-        foreach (var pid in map.Keys.Where(pid => !gamesByPid.ContainsKey(pid)).ToList())
+        foreach (var pid in _softCloseSentAt.Keys.ToList())
         {
-            map.Remove(pid);
+            if (!gamesByPid.TryGetValue(pid, out var path) || !PathsEqual(_softCloseSentAt[pid].Path, path))
+            {
+                _softCloseSentAt.Remove(pid);
+            }
         }
     }
 
-    private static void Prune(HashSet<int> pids, Dictionary<int, string> gamesByPid)
+    private void PruneProtected(Dictionary<int, string> gamesByPid)
     {
-        pids.RemoveWhere(pid => !gamesByPid.ContainsKey(pid));
+        foreach (var pid in _protectedPids.Keys.ToList())
+        {
+            if (!gamesByPid.TryGetValue(pid, out var path) || !PathsEqual(_protectedPids[pid], path))
+            {
+                _protectedPids.Remove(pid);
+            }
+        }
+    }
+
+    private static string? TryGetProcessImagePath(IntPtr handle, out int error)
+    {
+        var buffer = new StringBuilder(ImagePathBufferChars);
+        uint size = (uint)buffer.Capacity;
+        if (QueryFullProcessImageNameW(handle, 0, buffer, ref size))
+        {
+            error = 0;
+            return buffer.ToString(0, (int)size);
+        }
+
+        error = Marshal.GetLastWin32Error();
+        return null;
+    }
+
+    private static bool IsProtectedProcess(int pid, string imagePath)
+    {
+        if (pid <= 4 || pid == Environment.ProcessId)
+        {
+            return true;
+        }
+
+        if (CriticalSystemProcessNames.Contains(Path.GetFileName(imagePath)))
+        {
+            return true;
+        }
+
+        if (LimiterConstants.IsAntiCheatProcess(imagePath))
+        {
+            return true;
+        }
+
+        foreach (var directory in ProtectedDirectories)
+        {
+            if (IsSameOrUnder(imagePath, directory))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string[] BuildProtectedDirectories()
+    {
+        var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        AddCandidate(directories, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        AddCandidate(directories, Environment.GetEnvironmentVariable("SystemRoot"));
+        AddCandidate(directories, Environment.GetEnvironmentVariable("windir"));
+        AddCandidate(directories, @"C:\Windows");
+        AddCandidate(directories, LimiterConstants.InstallDirectory);
+        AddCandidate(directories, LimiterConstants.DataDirectory);
+        return directories.ToArray();
+    }
+
+    private static void AddCandidate(HashSet<string> set, string? directory)
+    {
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            set.Add(directory);
+        }
+    }
+
+    private static bool PathsEqual(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+        {
+            return false;
+        }
+
+        return string.Equals(NormalizeForCompare(left), NormalizeForCompare(right), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSameOrUnder(string path, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(directory))
+        {
+            return false;
+        }
+
+        var normalizedPath = NormalizeForCompare(path);
+        var normalizedDirectory = NormalizeForCompare(directory);
+        if (string.Equals(normalizedPath, normalizedDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var prefix = normalizedDirectory.EndsWith(Path.DirectorySeparatorChar)
+            ? normalizedDirectory
+            : normalizedDirectory + Path.DirectorySeparatorChar;
+        return normalizedPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeForCompare(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Path.TrimEndingDirectorySeparator(path);
+        }
     }
 
     private static async Task SafeInvokeAsync(Func<List<int>, Task> action, List<int> pids)
@@ -193,6 +363,9 @@ public sealed class ProcessEnforcer(ILogger<ProcessEnforcer> logger)
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder exeName, ref uint size);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool TerminateProcess(IntPtr process, uint exitCode);

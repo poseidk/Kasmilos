@@ -1,19 +1,19 @@
 namespace Kasmilos.Shared;
 
-/// <summary>Тип блокировки: определяет, можно ли её отменить и за какой срок.</summary>
+/// <summary>Block kind: determines whether and how late it can be cancelled.</summary>
 public enum BlockKind
 {
-    /// <summary>Блокировка на завтра (07:00–07:00): отмена не позднее чем за 6 часов до начала.</summary>
+    /// <summary>Tomorrow block (07:00–07:00): cancellable no later than 6 hours before the start.</summary>
     Tomorrow,
 
-    /// <summary>Произвольная дата/интервал: отмена не позднее чем за 24 часа до начала.</summary>
+    /// <summary>Arbitrary date/interval: cancellable no later than 24 hours before the start.</summary>
     CustomDate,
 
-    /// <summary>Мгновенная блокировка: отменить до истечения нельзя.</summary>
+    /// <summary>Instant block: cannot be cancelled before it expires.</summary>
     Instant
 }
 
-/// <summary>Точечный период блокировки: игры запрещены в интервале [<see cref="StartUtc"/>, <see cref="EndUtc"/>).</summary>
+/// <summary>A single block period: games are forbidden in [<see cref="StartUtc"/>, <see cref="EndUtc"/>).</summary>
 public sealed record BlockedPeriod(
     Guid Id,
     DateTimeOffset StartUtc,
@@ -21,56 +21,118 @@ public sealed record BlockedPeriod(
     string Label,
     BlockKind Kind = BlockKind.CustomDate);
 
-/// <summary>Отложенное снятие кастомной игровой папки (вступает в силу в <see cref="ApplyAtUtc"/>).</summary>
+/// <summary>Deferred removal of a custom game folder, taking effect at <see cref="ApplyAtUtc"/>.</summary>
 public sealed record PendingFolderRemoval(string Path, DateTimeOffset ApplyAtUtc);
 
 public sealed class LimiterState
 {
     public int DailyLimitMinutes { get; set; } = LimiterConstants.DefaultDailyLimitMinutes;
 
+    // Protection mode and configurable friction timers (in hours).
+    // Defaults to Soft; an explicitly persisted Hard is kept as-is.
+    public ProtectionMode ProtectionMode { get; set; } = ProtectionMode.Soft;
+    public int LimitIncreaseDelayHours { get; set; } = LimiterConstants.IncreaseDelayHours;
+    public int ScheduleWeakeningDelayHours { get; set; } = LimiterConstants.RecurringWeakeningDelayHours;
+    public int BlockCancelCutoffHours { get; set; } = LimiterConstants.CustomDateCancelCutoffHours;
+
+    // Soft-mode settings. In Hard the reset hour is fixed and the unlock timer is disabled.
+    public int ResetHourLocal { get; set; } = LimiterConstants.ResetHourLocal;
+    public int SoftUnlockDelayHours { get; set; } = LimiterConstants.DefaultSoftUnlockDelayHours;
+    public int GracePeriodMinutes { get; set; } = LimiterConstants.DefaultGracePeriodMinutes;
+
     public int? PendingLimitMinutes { get; set; }
     public DateTimeOffset? PendingLimitApplyAtUtc { get; set; }
 
     public List<BlockedPeriod> BlockedPeriods { get; set; } = [];
 
-    // Регулярные правила расписания (битовая маска дней + интервал в локальном времени).
+    // Recurring schedule rules (day-of-week mask + interval in local time).
     public List<RecurringBlockRule> RecurringRules { get; set; } = [];
 
-    // Кастомные игровые папки пользователя (нормализованные полные пути) и их отложенное снятие.
+    // User's custom game folders (normalized full paths) and their deferred removals.
     public List<string> CustomGameRoots { get; set; } = [];
     public List<PendingFolderRemoval> PendingFolderRemovals { get; set; } = [];
 
     public DateTimeOffset? MaintenanceUnlockAtUtc { get; set; }
 
-    // Игровые сутки начинаются в 07:00 указанной даты и идут до 07:00 следующего дня
+    // A game day starts at 07:00 of the given date and runs until 07:00 the next day.
     public DateOnly CurrentGameDay { get; set; }
     public double PlayedSecondsToday { get; set; }
 
-    // Сыгранные секунды по играм за текущие игровые сутки.
-    // Ключ - имя .exe без пути и расширения; словарь нечувствителен к регистру, но хранит исходное написание.
+    // Seconds played per game for the current game day.
+    // Key is the .exe name without path and extension; the dictionary is case-insensitive
+    // but preserves the original spelling.
     public Dictionary<string, int> TodayGameUsageSeconds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public double GraceRemainingSeconds { get; set; } = LimiterConstants.GracePeriodSeconds;
 
-    // Флаги, чтобы оповещения не дублировались при перезапуске
+    // Remaining 5-minute block grace for games already running when a block starts.
+    // A missing field in an old state.bin reads as 0 (fail-closed).
+    public double BlockGraceRemainingSeconds { get; set; }
+
+    // Flags so alerts are not repeated after a restart.
     public bool Warned60Min { get; set; }
     public bool Warned15Min { get; set; }
     public bool Warned5Min { get; set; }
     public bool Warned1Min { get; set; }
 
-    // Нормализованные полные пути .exe всех игр, которые когда-либо детектил GameDetector.
-    // Нужны для точечной IFEO-блокировки, чтобы не трогать посторонние .exe в папках игр.
+    // Normalized full .exe paths of every game GameDetector has ever seen.
+    // Needed for targeted IFEO blocking so unrelated .exe files in game folders are left alone.
     public List<string> KnownGameExecutables { get; set; } = [];
 
-    // Якорь последнего подтвержденного UTC-времени (защита от перевода часов назад)
+    // Anchor of the last verified UTC time (guards against clock rollback).
     public DateTimeOffset LastVerifiedUtc { get; set; }
 
+    // Time of the last update check (for the UI's 3-day auto-check interval).
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+
+    public int GetEffectiveGracePeriodSeconds() =>
+        LimiterConstants.GetGracePeriodSeconds(ProtectionMode, GracePeriodMinutes);
+
     public static DateOnly GetGameDay(DateTime localTime) =>
-        localTime.Hour < LimiterConstants.ResetHourLocal
+        GetGameDay(localTime, LimiterConstants.ResetHourLocal);
+
+    public static DateOnly GetGameDay(DateTime localTime, int resetHourLocal)
+    {
+        var resetHour = Math.Clamp(resetHourLocal, 0, 23);
+        return localTime.Hour < resetHour
             ? DateOnly.FromDateTime(localTime.AddDays(-1))
             : DateOnly.FromDateTime(localTime);
+    }
 
     /// <summary>
-    /// Накапливает секунды по игре за текущие сутки, сохраняя исходное написание уже известного имени.
+    /// Clamps policy fields to valid ranges, including after deserializing an old
+    /// state.bin or a manual file edit.
+    /// </summary>
+    public void NormalizePolicy()
+    {
+        if (!Enum.IsDefined(ProtectionMode))
+        {
+            ProtectionMode = ProtectionMode.Soft;
+        }
+
+        DailyLimitMinutes = Math.Clamp(
+            DailyLimitMinutes, LimiterConstants.MinDailyLimitMinutes, LimiterConstants.MaxDailyLimitMinutes);
+        ResetHourLocal = Math.Clamp(ResetHourLocal, 0, 23);
+        SoftUnlockDelayHours = Math.Clamp(SoftUnlockDelayHours, 0, LimiterConstants.MaxFrictionHours);
+        GracePeriodMinutes = Math.Clamp(
+            GracePeriodMinutes, LimiterConstants.MinGracePeriodMinutes, LimiterConstants.MaxGracePeriodMinutes);
+        if (ProtectionMode == ProtectionMode.Hard)
+        {
+            GracePeriodMinutes = LimiterConstants.DefaultGracePeriodMinutes;
+        }
+
+        var minHours = ProtectionMode == ProtectionMode.Hard
+            ? LimiterConstants.MinFrictionHoursHard
+            : LimiterConstants.MinFrictionHoursSoft;
+
+        LimitIncreaseDelayHours = Math.Clamp(LimitIncreaseDelayHours, minHours, LimiterConstants.MaxFrictionHours);
+        ScheduleWeakeningDelayHours = Math.Clamp(
+            ScheduleWeakeningDelayHours, minHours, LimiterConstants.MaxFrictionHours);
+        BlockCancelCutoffHours = Math.Clamp(BlockCancelCutoffHours, minHours, LimiterConstants.MaxFrictionHours);
+    }
+
+    /// <summary>
+    /// Accumulates seconds for a game in the current day, preserving the existing
+    /// spelling of a known name.
     /// </summary>
     public static void AddGameUsageSeconds(Dictionary<string, int> usage, string? gameName, double seconds)
     {
@@ -79,7 +141,7 @@ public sealed class LimiterState
             return;
         }
 
-        // Сравнение вручную: словарь мог быть создан десериализатором с другим компаратором.
+        // Manual lookup: the deserializer may have created the dictionary with a different comparer.
         foreach (var key in usage.Keys)
         {
             if (string.Equals(key, gameName, StringComparison.OrdinalIgnoreCase))

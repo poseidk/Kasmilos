@@ -138,8 +138,10 @@
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Cursor" Value="Arrow" />
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ControlDisabledBgBrush}" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                            <Setter TargetName="Root" Property="Opacity" Value="0.55" />
                             <Setter Property="Foreground" Value="{DynamicResource ControlDisabledTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -171,6 +173,11 @@
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Root" Property="Opacity" Value="0.7" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource ControlDisabledTextBrush}" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ControlDisabledBgBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -207,6 +214,12 @@
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Cursor" Value="Arrow" />
+                            <Setter Property="Foreground" Value="{DynamicResource ControlDisabledTextBrush}" />
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ControlDisabledBgBrush}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

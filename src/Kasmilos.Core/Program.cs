@@ -4,7 +4,7 @@ using Kasmilos.Core.Services;
 using Kasmilos.Shared;
 using Microsoft.Extensions.Logging;
 
-// Обслуживание/удаление: снять все IFEO-подключи, созданные Kasmilos.
+// Maintenance/uninstall: remove all IFEO subkeys created by Kasmilos.
 if (args.Contains("--clear-ifeo", StringComparer.OrdinalIgnoreCase))
 {
     var removedHooks = IfeoBlocker.ClearAll(Console.WriteLine);
@@ -12,20 +12,20 @@ if (args.Contains("--clear-ifeo", StringComparer.OrdinalIgnoreCase))
     return 0;
 }
 
-// Развертывание: применить самозащиту (DACL, SCM recovery, NTFS ACL, задача-страховщик).
+// Deployment: apply self-protection (DACL, SCM recovery, NTFS ACL, guardian task).
 if (args.Contains("--harden", StringComparer.OrdinalIgnoreCase))
 {
     return RunHarden();
 }
 
-// Удаление/обслуживание: снять задачу, DACL, SCM recovery, NTFS ACL и IFEO.
+// Uninstall/maintenance: remove the task, DACL, SCM recovery, NTFS ACL, and IFEO hooks.
 if (args.Contains("--unharden", StringComparer.OrdinalIgnoreCase))
 {
     return RunUnharden();
 }
 
-// Запуск защиты по кнопке «Запустить» в Kasmilos (из UI через UAC):
-// снять флаг разблокировки, перевести службы в автостарт, запустить их и включить самозащиту.
+// Start protection from the Kasmilos "Start" button (via UAC): clear the unlocking
+// flag, set services to autostart, start them, and apply self-protection.
 if (args.Contains("--start-protection", StringComparer.OrdinalIgnoreCase))
 {
     return RunStartProtection();
@@ -46,6 +46,7 @@ builder.Services.AddSingleton<IfeoBlocker>();
 builder.Services.AddSingleton<SessionLauncher>();
 builder.Services.AddSingleton<SecurityHardener>();
 builder.Services.AddSingleton<EmergencyChallengeService>();
+builder.Services.AddSingleton<UpdateService>();
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();
@@ -92,10 +93,10 @@ static int RunHarden()
 }
 
 /// <summary>
-/// Полный цикл самозащиты: SCM recovery, NTFS ACL, задача-страховщик и DACL служб.
-/// Общий код для <c>--harden</c> и <c>--start-protection</c>.
-/// Порядок важен: заблокированный DACL службы запрещает администраторам менять ее конфигурацию,
-/// поэтому recovery и ACL каталогов настраиваются до блокировки DACL.
+/// Full self-protection cycle: SCM recovery, NTFS ACL, guardian task, and service DACL.
+/// Shared by <c>--harden</c> and <c>--start-protection</c>.
+/// Order matters: a locked service DACL prevents administrators from changing its
+/// configuration, so recovery and folder ACLs are configured before locking the DACL.
 /// </summary>
 static void ApplySelfProtection(SecurityHardener hardener)
 {
@@ -107,6 +108,7 @@ static void ApplySelfProtection(SecurityHardener hardener)
 
     hardener.SetDirectoryProtection(LimiterConstants.InstallDirectory, LimiterConstants.DataDirectory, locked: true);
 
+    hardener.EnsureServiceParametersKey(LimiterConstants.CoreServiceName, locked: true);
     hardener.SetServiceProtection(LimiterConstants.CoreServiceName, locked: true);
     hardener.SetServiceProtection(LimiterConstants.WatchdogServiceName, locked: true);
 }
@@ -123,6 +125,7 @@ static int RunUnharden()
 
         hardener.SetServiceProtection(LimiterConstants.WatchdogServiceName, locked: false);
         hardener.SetServiceProtection(LimiterConstants.CoreServiceName, locked: false);
+        hardener.EnsureServiceParametersKey(LimiterConstants.CoreServiceName, locked: false);
         hardener.ConfigureServiceRecovery(LimiterConstants.WatchdogServiceName, enableAutoRestart: false);
         hardener.ConfigureServiceRecovery(LimiterConstants.CoreServiceName, enableAutoRestart: false);
         hardener.SetDirectoryProtection(LimiterConstants.InstallDirectory, LimiterConstants.DataDirectory, locked: false);
@@ -154,7 +157,7 @@ static int RunStartProtection()
 
     try
     {
-        // 1. Снимаем флаг разблокировки, если он остался после прошлой разблокировки.
+        // 1. Clear a leftover unlocking flag from a previous unlock.
         try
         {
             if (File.Exists(LimiterConstants.UnlockingFlagPath))
@@ -170,7 +173,7 @@ static int RunStartProtection()
             return 1;
         }
 
-        // 2. Переводим обе службы в автостарт и запускаем их.
+        // 2. Set both services to autostart and start them.
         var coreRunning = hardener.TryEnsureServiceRunning(LimiterConstants.CoreServiceName);
         var watchdogRunning = hardener.TryEnsureServiceRunning(LimiterConstants.WatchdogServiceName);
 
@@ -182,8 +185,8 @@ static int RunStartProtection()
             return 1;
         }
 
-        // 3. Включаем самозащиту: установщик ее больше не применяет.
-        // Worker делает то же самое при старте службы, здесь гарантируем цикл для кнопки «Запустить».
+        // 3. Apply self-protection: the installer no longer does it.
+        // Worker does the same on service start; here it is guaranteed for the "Start" button.
         if (SecurityHardener.IsInstalledProductionPath())
         {
             ApplySelfProtection(hardener);

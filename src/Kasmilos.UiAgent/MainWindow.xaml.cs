@@ -8,9 +8,11 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kasmilos.Shared;
 using Kasmilos.UiAgent.Controls;
+using Kasmilos.UiAgent.Effects;
 using Kasmilos.UiAgent.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Brush = System.Windows.Media.Brush;
@@ -76,16 +78,22 @@ public partial class MainWindow : Window, IScheduleModalHost
     private readonly DispatcherTimer _limitStatusTimer;
     private readonly DispatcherTimer _pendingLimitBannerTimer;
     private readonly DispatcherTimer _previewCountdownTimer;
+#if DEBUG
     private readonly bool _devMode;
     private readonly DevPassiveSimulator _passiveSimulator = new();
+#else
+    private const bool _devMode = false;
+#endif
 
     private readonly Dictionary<FrameworkElement, int> _overlayFadeVersions = [];
 
+#if DEBUG
     private DevRunMode _devRunMode = DevRunMode.Active;
     private bool _devModeSwitching;
     private bool _devSimGameUpdating;
     private int _devModeSwitchVersion;
     private Task _devModeStopTask = Task.CompletedTask;
+#endif
 
     private readonly Brush _textSecondaryBrush;
     private readonly Brush _textMutedBrush;
@@ -113,7 +121,8 @@ public partial class MainWindow : Window, IScheduleModalHost
     private bool _startButtonConsumed;
     private int _previewRemainingSeconds;
 
-#if DEV_KILLSWITCH
+#if DEBUG
+    private StackPanel? _devForceStopHost;
     private Button? _devForceStopButton;
     private TextBlock? _devForceStopStatusText;
 #endif
@@ -132,11 +141,17 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private bool _updatingDeviceCombos;
     private bool _updatingAlertModes;
+    private SolidColorBrush? _policyApplyBackground;
+    private SolidColorBrush? _policyApplyForeground;
+    private string? _policyApplyVisualState;
     private SolidColorBrush? _currentLimitFlashBrush;
     private int _currentLimitFlashVersion;
     private int _pendingLimitBannerVersion;
+    private int _pendingCancelBannerVersion;
+    private int _pendingCancelCompactVersion;
     private bool _pendingLimitBannerActive;
     private bool _pendingLimitHasPending;
+    private bool _pendingLimitApplyAnimationLocked;
     private int _volumePercent = LimiterConstants.DefaultAlertVolumePercent;
     private DateTimeOffset _unlockStatusUntil = DateTimeOffset.MinValue;
 
@@ -174,22 +189,35 @@ public partial class MainWindow : Window, IScheduleModalHost
         _audioNotifier = audioNotifier;
         _bannerWindow = bannerWindow;
         _settingsStore = settingsStore;
+#if DEBUG
         _devMode = devMode;
         _devRunMode = startPassiveDev ? DevRunMode.Passive : DevRunMode.Active;
+#else
+        _ = devMode;
+        _ = startPassiveDev;
+#endif
 
         InitializeComponent();
 
-        // В dev-режиме к футеру добавляется моноширинная приставка с версией сборки.
+        // Метка версии экспериментальной сборки всегда видна в футере справа от кнопки «Настройки».
         var appVersion = GetAppVersionText();
-        AppTitleDevText.Text = $"(dev, v{appVersion})";
-        AppTitleDevText.Visibility = _devMode ? Visibility.Visible : Visibility.Collapsed;
+        AppTitleDevText.Text = $"v{appVersion} (experimental)";
+        AppTitleDevChip.Visibility = Visibility.Visible;
+        UpdateExperimentalWarningText();
+#if DEBUG
         Title = _devMode ? $"Kasmilos (dev, v{appVersion})" : "Kasmilos";
-
-        AppVersionText.Text = L("SettingsUpdatesCurrent", GetAppVersionText());
+#else
+        Title = "Kasmilos";
+#endif
 
         // Четыре вкладки шире трех: короткая подпись громкости не наезжает на переключатель вкладок.
         VolumeLabelText.Text = L("SettingsVolumeShort");
+        UpdateFoldersStatusHintText();
 
+        _textPrimaryBrush = ThemeResources.GetBrush("TextPrimaryBrush");
+        _surfaceBaseBrush = ThemeResources.GetBrush("SurfaceBaseBrush");
+        _controlBgBrush = ThemeResources.GetBrush("ControlBgBrush");
+        _onDangerBrush = ThemeResources.GetBrush("TextOnDangerBrush");
         _textSecondaryBrush = ThemeResources.GetBrush("TextSecondaryBrush");
         _textMutedBrush = ThemeResources.GetBrush("TextMutedBrush");
         _borderDefaultBrush = ThemeResources.GetBrush("BorderDefaultBrush");
@@ -200,6 +228,12 @@ public partial class MainWindow : Window, IScheduleModalHost
         _okSubtleBorderBrush = ThemeResources.GetBrush("StatusOkSubtleBorderBrush");
         _warnSubtleBrush = ThemeResources.GetBrush("StatusWarningSubtleBrush");
         _warnSubtleBorderBrush = ThemeResources.GetBrush("StatusWarningSubtleBorderBrush");
+
+        _updateVerifyDotsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(UpdateVerifyDotsIntervalMs) };
+        _updateVerifyDotsTimer.Tick += (_, _) => OnUpdateVerifyDotsTick();
+
+        _updateActionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _updateActionTimer.Tick += (_, _) => OnUpdateActionTimerTick();
 
         CustomFoldersList.ItemsSource = _customFolderRows;
 
@@ -230,12 +264,19 @@ public partial class MainWindow : Window, IScheduleModalHost
         _pendingLimitBannerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3500) };
         _pendingLimitBannerTimer.Tick += (_, _) => EndPendingLimitBanner();
 
+        _policyStatusTimer.Tick += (_, _) =>
+        {
+            _policyStatusTimer.Stop();
+            ClearPolicyStatus();
+        };
+
         _previewCountdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _previewCountdownTimer.Tick += (_, _) => OnPreviewCountdownTick();
 
         _pipeClient.ConnectionChanged += OnConnectionChanged;
         _pipeClient.EmergencyChallengeReceived += OnEmergencyChallengeReceived;
         _pipeClient.EmergencyUnlockResultReceived += OnEmergencyUnlockResultReceived;
+        _pipeClient.UpdateStateReceived += OnUpdateStateReceived;
 
         // Капча вводится только вручную: блокируем вставку на уровне DataObject и команд редактора.
         System.Windows.DataObject.AddPastingHandler(CaptchaAnswerBox, OnCaptchaPaste);
@@ -243,12 +284,14 @@ public partial class MainWindow : Window, IScheduleModalHost
 
         SetConnectionState(_pipeClient.IsConnected);
 
-#if DEV_KILLSWITCH
+#if DEBUG
         BuildDevForceStopControls();
 #endif
 
         InitializeDevMode();
         EnsurePrimaryAudioDevice();
+        InitializeUpdatesUi();
+        InitializeOnboarding();
     }
 
     private StateStore OfflineStore => _offlineStore ??= new StateStore(NullLogger<StateStore>.Instance);
@@ -260,6 +303,11 @@ public partial class MainWindow : Window, IScheduleModalHost
     /// <summary>Снимок, который окно показывает сейчас, включая passive-симуляцию; null до первого рендера.</summary>
     internal StatusSnapshot? CurrentSnapshot => _snapshot;
 
+    private int CurrentResetHourLocal => _snapshot?.ResetHourLocal ?? LimiterConstants.ResetHourLocal;
+
+    private int CurrentBlockCancelCutoffHours =>
+        _snapshot?.BlockCancelCutoffHours ?? LimiterConstants.CustomDateCancelCutoffHours;
+
     /// <summary>Любой рендер снимка, в том числе из DevPassiveSimulator: трей берет состояние отсюда.</summary>
     internal event EventHandler<StatusSnapshot>? SnapshotRendered;
 
@@ -270,7 +318,11 @@ public partial class MainWindow : Window, IScheduleModalHost
         _ticker.Stop();
         _limitStatusTimer.Stop();
         _pendingLimitBannerTimer.Stop();
+        _policyStatusTimer.Stop();
         _previewCountdownTimer.Stop();
+        _updateVerifyDotsTimer.Stop();
+        _updateActionTimer.Stop();
+        _updateChecker.Dispose();
 
         System.Windows.DataObject.RemovePastingHandler(CaptchaAnswerBox, OnCaptchaPaste);
         CommandManager.RemovePreviewExecutedHandler(CaptchaAnswerBox, OnCaptchaPreviewExecuted);
@@ -278,6 +330,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         _pipeClient.ConnectionChanged -= OnConnectionChanged;
         _pipeClient.EmergencyChallengeReceived -= OnEmergencyChallengeReceived;
         _pipeClient.EmergencyUnlockResultReceived -= OnEmergencyUnlockResultReceived;
+        _pipeClient.UpdateStateReceived -= OnUpdateStateReceived;
     }
 
     /// <summary>
@@ -288,10 +341,12 @@ public partial class MainWindow : Window, IScheduleModalHost
     public void SetConnectionState(bool connected)
     {
         // В passive-симуляции состояние приходит из временного файла, а не из pipe.
+#if DEBUG
         if (IsPassiveSimulation)
         {
             return;
         }
+#endif
 
         _connected = connected;
 
@@ -299,6 +354,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         {
             _offlineMode = false;
             _offlineState = null;
+            _ = _pipeClient.SendGetUpdateStateAsync();
         }
 
         UpdateProtectionIndicators();
@@ -307,10 +363,12 @@ public partial class MainWindow : Window, IScheduleModalHost
     public void ApplySnapshot(StatusSnapshot snapshot)
     {
         // Снимки живой службы игнорируются в passive-симуляции: источники не смешиваются.
+#if DEBUG
         if (IsPassiveSimulation)
         {
             return;
         }
+#endif
 
         _lastSnapshotAt = DateTimeOffset.UtcNow;
         _offlineMode = false;
@@ -417,7 +475,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
         var version = assembly.GetName().Version;
         return version is null
-            ? "0.9.0"
+            ? "0.9.1"
             : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
     }
 
@@ -426,6 +484,13 @@ public partial class MainWindow : Window, IScheduleModalHost
     {
         if (e.Key != Key.Escape)
         {
+            return;
+        }
+
+        if (_onboardingActive)
+        {
+            HandleOnboardingEscape();
+            e.Handled = true;
             return;
         }
 
@@ -441,6 +506,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         }
         else if (SettingsOverlay.Visibility == Visibility.Visible)
         {
+            CollapsePolicyHardConfirm(animate: false);
             HideOverlay(SettingsOverlay);
         }
         else if (ConfirmOverlay.Visibility == Visibility.Visible)
@@ -466,13 +532,21 @@ public partial class MainWindow : Window, IScheduleModalHost
         e.Handled = true;
     }
 
+#if DEBUG
     /// <summary>Открывает нужный экран для проверки верстки (<c>--dev --screen=...</c>).</summary>
     internal void OpenDevScreen(string screen)
     {
+        _devScreenRequested = true;
+
         switch (screen.Trim().ToLowerInvariant())
         {
             case "status-active":
                 ShowPassiveStatusPreview();
+                break;
+
+            case "block-grace":
+            case "status-block-grace":
+                ShowPassiveBlockGracePreview();
                 break;
 
             case "settings":
@@ -527,8 +601,49 @@ public partial class MainWindow : Window, IScheduleModalHost
             case "banner-final":
                 ShowAlertPreview(AlertKinds.Warn1Min);
                 break;
+
+            case "onboarding-1":
+                StartOnboardingTour(0);
+                break;
+
+            case "onboarding-21":
+                StartOnboardingTour(1);
+                break;
+
+            case "onboarding-22":
+                StartOnboardingTour(2);
+                break;
+
+            case "onboarding-23":
+                StartOnboardingTour(3);
+                break;
+
+            case "onboarding-31":
+                StartOnboardingTour(4);
+                break;
+
+            case "onboarding-32":
+                StartOnboardingTour(5);
+                break;
+
+            case "onboarding-41":
+                StartOnboardingTour(6);
+                break;
+
+            case "onboarding-42":
+                StartOnboardingTour(7);
+                break;
+
+            case "onboarding-43":
+                StartOnboardingTour(8);
+                break;
+
+            case "onboarding-5":
+                StartOnboardingTour(9);
+                break;
         }
     }
+#endif
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -599,6 +714,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         var nowUtc = DateTimeOffset.UtcNow;
 
         // Passive-симуляция ведет себя как живая служба: сеанс и остаток тикают каждую секунду.
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.Advance(TimeSpan.FromSeconds(1));
@@ -613,6 +729,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         RefreshOfflineMode();
         UpdateProtectionIndicators();
@@ -672,12 +789,17 @@ public partial class MainWindow : Window, IScheduleModalHost
         var limitSeconds = state.DailyLimitMinutes * 60d;
         var remaining = Math.Max(0, limitSeconds - state.PlayedSecondsToday);
         var activeBlockEnd = GetActiveBlockEnd(state, nowUtc);
+        var blockGrace = activeBlockEnd is not null
+            ? Math.Clamp(state.BlockGraceRemainingSeconds, 0, LimiterConstants.BlockGraceSeconds)
+            : 0;
 
         return new StatusSnapshot(
             state.DailyLimitMinutes,
             state.PlayedSecondsToday,
             remaining,
             state.GraceRemainingSeconds,
+            blockGrace,
+            activeBlockEnd is not null && blockGrace > 0,
             activeBlockEnd is not null || remaining <= 0,
             activeBlockEnd,
             state.CurrentGameDay,
@@ -688,6 +810,12 @@ public partial class MainWindow : Window, IScheduleModalHost
             ActiveSessionSeconds: 0,
             PendingLimitMinutes: null,
             PendingLimitApplyAtUtc: null,
+            state.ProtectionMode,
+            state.LimitIncreaseDelayHours,
+            state.ScheduleWeakeningDelayHours,
+            state.BlockCancelCutoffHours,
+            state.ResetHourLocal,
+            state.SoftUnlockDelayHours,
             state.BlockedPeriods.ToArray(),
             state.RecurringRules.ToArray(),
             LimiterConstants.DefaultGameRoots,
@@ -700,7 +828,8 @@ public partial class MainWindow : Window, IScheduleModalHost
                 .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(pair => new GameUsageEntry(pair.Key, pair.Value))
                 .ToArray(),
-            nowUtc);
+            nowUtc,
+            state.GracePeriodMinutes);
     }
 
     private static DateTimeOffset? GetActiveBlockEnd(LimiterState state, DateTimeOffset nowUtc)
@@ -729,11 +858,24 @@ public partial class MainWindow : Window, IScheduleModalHost
         try
         {
             var store = OfflineStore;
+
+            if (ServiceStatusHelper.IsServiceRunningFresh())
+            {
+                var current = store.Load();
+                _offlineState = current;
+                RenderSnapshot(CreateOfflineSnapshot(current));
+                error = L("ErrorSaveState");
+                return false;
+            }
+
             var state = store.Load();
             mutate(state);
 
             if (!store.Save(state))
             {
+                var current = store.Load();
+                _offlineState = current;
+                RenderSnapshot(CreateOfflineSnapshot(current));
                 error = L("ErrorSaveState");
                 return false;
             }
@@ -754,12 +896,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         _snapshot = snapshot;
         SnapshotRendered?.Invoke(this, snapshot);
 
-        FuelGauge.ApplyStatus(
-            snapshot.DailyLimitMinutes,
-            snapshot.RemainingSeconds,
-            snapshot.IsCurrentlyBlocked,
-            hasData: !_offlineMode,
-            FormatGameDay(snapshot.CurrentGameDay));
+        ApplyFuelGaugeForSnapshot(snapshot, allowOnboardingDemo: true);
 
         var primaryGame = _offlineMode
             ? null
@@ -786,6 +923,12 @@ public partial class MainWindow : Window, IScheduleModalHost
         UpdateFoldersPanel();
         UpdateMaintenancePanel();
         UpdateProtectionIndicators();
+        UpdatePolicyPanel(snapshot);
+
+        if (snapshot.Update is not null)
+        {
+            ApplyCoreUpdateState(snapshot.Update);
+        }
     }
 
     // ---- Слот статуса: активная игра, блокировка дня и пассивная сводка игр ----
@@ -834,7 +977,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
         if (blocked)
         {
-            UpdateBlockedContent(snapshot);
+            UpdateBlockedContent(snapshot, hasActiveGame || snapshot.IsBlockGraceActive);
             SetStatusLayer(StatusSlotLayer.Blocked);
             return;
         }
@@ -851,21 +994,22 @@ public partial class MainWindow : Window, IScheduleModalHost
     }
 
     /// <summary>Исчерпанный дневной лимит дополняется приглушенной сводкой игр, на которые ушло время.</summary>
-    private void UpdateBlockedContent(StatusSnapshot snapshot)
+    private void UpdateBlockedContent(StatusSnapshot snapshot, bool hasActiveGame)
     {
         if (snapshot.CurrentBlockEndsAtUtc is { } end)
         {
-            // Строка блокировки периода живет как раньше: переносится на две строки слота.
-            DayBlockedText.TextWrapping = TextWrapping.Wrap;
+            // Период блокировки занимает обе строки слота: срок действия и подсказка по текущей игре.
+            // Текст всегда остается в слоте, чтобы высота карточки не менялась.
+            DayBlockedText.TextWrapping = TextWrapping.NoWrap;
             DayBlockedText.Text = L("StatusPeriodBlocked", end.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
-            DayBlockedUsageText.Text = string.Empty;
-            DayBlockedUsageText.Visibility = Visibility.Collapsed;
+            DayBlockedUsageText.Text = hasActiveGame ? L("StatusPeriodBlockedCloseGame") : string.Empty;
+            DayBlockedUsageText.Visibility = Visibility.Visible;
             return;
         }
 
         // Исчерпанный лимит оставляет место под вторую строку со сводкой игр.
         DayBlockedText.TextWrapping = TextWrapping.NoWrap;
-        DayBlockedText.Text = L("StatusDailyLimitExhausted", $"{LimiterConstants.ResetHourLocal}:00");
+        DayBlockedText.Text = L("StatusDailyLimitExhausted", $"{snapshot.ResetHourLocal:00}:00");
 
         var summary = FormatUsageSummary(TodayUsageEntries(snapshot));
         DayBlockedUsageText.Text = summary;
@@ -881,7 +1025,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
         if (usage.Count == 0)
         {
-            TodayUsageLabelText.Text = L("StatusTodayNoGames", LimiterConstants.ResetHourLocal);
+            TodayUsageLabelText.Text = L("StatusTodayNoGames", snapshot.ResetHourLocal);
             TodayUsageChipsPanel.Visibility = Visibility.Collapsed;
             TodayUsageMoreText.Text = string.Empty;
             TodayUsageMoreText.Visibility = Visibility.Collapsed;
@@ -1136,10 +1280,12 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     internal bool IsProtectionActive()
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             return _passiveSimulator.IsProtectionActive;
         }
+#endif
 
         return !_offlineMode
             && _connected
@@ -1149,6 +1295,13 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private void UpdateProtectionIndicators()
     {
+        // Во время ожидания ответа службы и двухфазного запуска переходом управляет
+        // последовательность запуска, а не очередной снимок.
+        if (_protectionStartPending || _protectionStartupRunning)
+        {
+            return;
+        }
+
         var active = IsProtectionActive();
         AnimateProtectionTransition(active, immediate: false);
     }
@@ -1159,12 +1312,13 @@ public partial class MainWindow : Window, IScheduleModalHost
     /// длительностью и одной кривой плавности. Карточка анимируется реальным Height от текущего
     /// ActualHeight до точной целевой высоты, поэтому начало движения не съедается запасом.
     /// </summary>
-    private void AnimateProtectionTransition(bool active, bool immediate)
+    private void AnimateProtectionTransition(bool active, bool immediate, Action? completed = null)
     {
         UpdateGuardShieldVisuals(active);
 
         if (GuardShieldPanel is null || GuardActionSlot is null || StatusSlotHost is null)
         {
+            completed?.Invoke();
             return;
         }
 
@@ -1189,6 +1343,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             }
 
             UpdateInstantBlockState();
+            completed?.Invoke();
             return;
         }
 
@@ -1197,6 +1352,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         {
             ApplyProtectionLayout(slotNeeded, statusExpanded);
             UpdateInstantBlockState();
+            completed?.Invoke();
             return;
         }
 
@@ -1219,12 +1375,12 @@ public partial class MainWindow : Window, IScheduleModalHost
         var cardAnimation = new DoubleAnimation(cardTarget, duration) { EasingFunction = easing };
         cardAnimation.Completed += (_, _) =>
         {
-            if (version != _protectionTransitionVersion)
+            if (version == _protectionTransitionVersion)
             {
-                return;
+                ApplyProtectionLayout(slotNeeded, statusExpanded);
             }
 
-            ApplyProtectionLayout(slotNeeded, statusExpanded);
+            completed?.Invoke();
         };
 
         GuardShieldPanel.BeginAnimation(HeightProperty, cardAnimation);
@@ -1239,7 +1395,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private static bool IsGuardActionSlotNeeded(bool active)
     {
-#if DEV_KILLSWITCH
+#if DEBUG
         return true;
 #else
         return !active;
@@ -1297,19 +1453,32 @@ public partial class MainWindow : Window, IScheduleModalHost
             return;
         }
 
+        var ntpOnline = active && _snapshot?.IsNtpVerified == true;
+
         // Рамка карточки защиты: янтарная в паузе и обычная тема в активном режиме.
-        GuardShieldPanel.BorderBrush = active ? _borderDefaultBrush : _warnBrush;
         GuardPausedIcon.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         GuardActiveIcon.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         GuardShieldTitle.Text = active ? L("GuardShieldTitleActive") : L("GuardShieldTitlePaused");
-        GuardShieldTitle.Foreground = active ? _successBrush : _warnBrush;
-
         GuardCoreValue.Text = active ? L("GuardCoreOn") : L("GuardCoreOff");
-        ApplyPill(GuardCorePill, GuardCoreDot, GuardCoreValue, active);
-
-        var ntpOnline = active && _snapshot?.IsNtpVerified == true;
         GuardNtpValue.Text = ntpOnline ? L("GuardNtpOnline") : L("GuardNtpOffline");
-        ApplyPill(GuardNtpPill, GuardNtpDot, GuardNtpValue, ntpOnline);
+
+        ApplyShieldIconAppearance(poweredOff: _poweredOffVisual);
+
+        if (_poweredOffVisual)
+        {
+            // Фаза 1: геометрия уже новая, но все акценты и индикаторы обесточены.
+            GuardShieldPanel.BorderBrush = _borderDefaultBrush;
+            GuardShieldTitle.Foreground = _textSecondaryBrush;
+            ApplyPillPoweredOff(GuardCorePill, GuardCoreDot, GuardCoreValue);
+            ApplyPillPoweredOff(GuardNtpPill, GuardNtpDot, GuardNtpValue);
+        }
+        else
+        {
+            GuardShieldPanel.BorderBrush = active ? _borderDefaultBrush : _warnBrush;
+            GuardShieldTitle.Foreground = active ? _successBrush : _warnBrush;
+            ApplyPill(GuardCorePill, GuardCoreDot, GuardCoreValue, active);
+            ApplyPill(GuardNtpPill, GuardNtpDot, GuardNtpValue, ntpOnline);
+        }
 
         StartServiceButton.IsEnabled = !_startInProgress;
 
@@ -1318,13 +1487,50 @@ public partial class MainWindow : Window, IScheduleModalHost
             GuardStatusText.Visibility = Visibility.Collapsed;
         }
 
-#if DEV_KILLSWITCH
+#if DEBUG
         StartServiceButton.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
-        DevForceStopHost.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        if (_devForceStopHost is not null)
+        {
+            _devForceStopHost.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        }
 #else
         StartServiceButton.Visibility = Visibility.Visible;
-        DevForceStopHost.Visibility = Visibility.Collapsed;
 #endif
+    }
+
+    private void ApplyShieldIconAppearance(bool poweredOff)
+    {
+        if (_guardIconsPoweredOff == poweredOff)
+        {
+            return;
+        }
+
+        _guardIconsPoweredOff = poweredOff;
+        ApplyShieldIconBrush(GuardPausedIcon, poweredOff ? null : "StatusWarningBrush");
+        ApplyShieldIconBrush(GuardActiveIcon, poweredOff ? null : "StatusOkBrush");
+    }
+
+    private void ApplyShieldIconBrush(System.Windows.Controls.Panel icon, string? resourceKey)
+    {
+        foreach (var path in icon.Children.OfType<System.Windows.Shapes.Path>())
+        {
+            if (resourceKey is null)
+            {
+                path.Stroke = _textMutedBrush;
+            }
+            else
+            {
+                path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, resourceKey);
+            }
+        }
+    }
+
+    private void ApplyPillPoweredOff(Border pill, System.Windows.Shapes.Ellipse dot, TextBlock text)
+    {
+        pill.Background = ThemeResources.GetBrush("ControlDisabledBgBrush");
+        pill.BorderBrush = _borderDefaultBrush;
+        dot.Fill = _textMutedBrush;
+        text.Foreground = _textMutedBrush;
     }
 
     private void ApplyPill(Border pill, System.Windows.Shapes.Ellipse dot, TextBlock text, bool ok)
@@ -1389,6 +1595,86 @@ public partial class MainWindow : Window, IScheduleModalHost
         ApplyLimitButton.IsEnabled = _limitInitialized && minutes != _currentLimitMinutes;
     }
 
+    /// <summary>
+    /// «Применить» в «Ограничениях»: активная янтарная как PrimaryButtonStyle,
+    /// неактивная серая; переход цвета идет тем же затуханием, что и блоки Soft.
+    /// </summary>
+    private void UpdatePolicyApplyButtonState(bool active)
+    {
+        EnsurePolicyApplyBrushes();
+
+        // Пока ждем подтверждения перехода в Hard, кнопка зафиксирована в нажатом виде.
+        var confirming = _policyHardConfirmVisible && !_policyApplying;
+        ApplyPolicyButton.IsEnabled = active && !confirming;
+        ApplyPolicyButton.Tag = confirming ? "Confirming" : null;
+
+        var state = confirming ? "Confirming" : active ? "Active" : "Disabled";
+        if (string.Equals(_policyApplyVisualState, state, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var animate = _policyApplyVisualState is not null;
+        _policyApplyVisualState = state;
+
+        var duration = animate
+            ? TimeSpan.FromMilliseconds(PolicySoftBlockFadeDurationMs)
+            : TimeSpan.Zero;
+        AnimatePolicyApplyColor(
+            _policyApplyBackground,
+            state == "Confirming" ? "AccentDimmedBrush"
+                : state == "Active" ? "AccentPrimaryBrush"
+                : "ControlDisabledBgBrush",
+            duration);
+        AnimatePolicyApplyColor(
+            _policyApplyForeground,
+            state == "Disabled" ? "ControlDisabledTextBrush" : "TextOnAccentBrush",
+            duration);
+    }
+
+    private void EnsurePolicyApplyBrushes()
+    {
+        if (_policyApplyBackground is not null && _policyApplyForeground is not null)
+        {
+            return;
+        }
+
+        _policyApplyBackground = new SolidColorBrush(ThemeBrushColor("AccentPrimaryBrush"));
+        _policyApplyForeground = new SolidColorBrush(ThemeBrushColor("TextOnAccentBrush"));
+        ApplyPolicyButton.Background = _policyApplyBackground;
+        ApplyPolicyButton.Foreground = _policyApplyForeground;
+    }
+
+    private static void AnimatePolicyApplyColor(SolidColorBrush? brush, string themeKey, TimeSpan duration)
+    {
+        if (brush is null)
+        {
+            return;
+        }
+
+        var target = ThemeBrushColor(themeKey);
+        var current = brush.Color;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+        brush.Color = current;
+
+        if (duration <= TimeSpan.Zero)
+        {
+            brush.Color = target;
+            return;
+        }
+
+        var animation = new ColorAnimation(target, duration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        animation.Completed += (_, _) =>
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            brush.Color = target;
+        };
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, animation);
+    }
+
     private void UpdatePendingLimit(StatusSnapshot snapshot)
     {
         if (snapshot.PendingLimitMinutes is int pending && snapshot.PendingLimitApplyAtUtc is { } applyAtUtc)
@@ -1426,6 +1712,8 @@ public partial class MainWindow : Window, IScheduleModalHost
     private void ShowPendingLimitSummaryImmediate()
     {
         ++_pendingLimitBannerVersion;
+        _pendingLimitApplyAnimationLocked = false;
+        HidePendingCancelButton(CancelPendingLimitBannerButton, banner: true, immediate: true);
 
         if (PendingLimitBannerText.Visibility == Visibility.Visible)
         {
@@ -1458,13 +1746,15 @@ public partial class MainWindow : Window, IScheduleModalHost
         UpdatePendingLimitTexts(pendingMinutes, applyAtUtc - DateTimeOffset.UtcNow);
 
         var version = ++_pendingLimitBannerVersion;
+        _pendingLimitApplyAnimationLocked = true;
+        HideAllPendingCancelButtons(immediate: true);
 
         if (LimitSummaryLayer.Visibility == Visibility.Visible)
         {
             var from = LimitSummaryLayer.Opacity;
             LimitSummaryLayer.BeginAnimation(OpacityProperty, null);
             LimitSummaryLayer.Opacity = from;
-            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(180))
+            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(45))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -1492,7 +1782,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         PendingLimitBannerText.Opacity = bannerFrom;
         PendingLimitBannerText.Visibility = Visibility.Visible;
 
-        var fadeIn = new DoubleAnimation(bannerFrom, 1, TimeSpan.FromMilliseconds(200))
+        var fadeIn = new DoubleAnimation(bannerFrom, 1, TimeSpan.FromMilliseconds(50))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
@@ -1505,6 +1795,8 @@ public partial class MainWindow : Window, IScheduleModalHost
 
             PendingLimitBannerText.BeginAnimation(OpacityProperty, null);
             PendingLimitBannerText.Opacity = 1;
+            _pendingLimitApplyAnimationLocked = false;
+            RevealPendingCancelButtonIfHovered();
         };
         PendingLimitBannerText.BeginAnimation(OpacityProperty, fadeIn);
 
@@ -1521,11 +1813,12 @@ public partial class MainWindow : Window, IScheduleModalHost
         }
 
         var version = ++_pendingLimitBannerVersion;
+        HidePendingCancelButton(CancelPendingLimitBannerButton, banner: true, immediate: false);
 
         var from = PendingLimitBannerText.Opacity;
         PendingLimitBannerText.BeginAnimation(OpacityProperty, null);
         PendingLimitBannerText.Opacity = from;
-        var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(200))
+        var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(100))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
@@ -1553,7 +1846,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             LimitSummaryLayer.BeginAnimation(OpacityProperty, null);
             LimitSummaryLayer.Opacity = 0;
             LimitSummaryLayer.Visibility = Visibility.Visible;
-            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -1576,10 +1869,12 @@ public partial class MainWindow : Window, IScheduleModalHost
     private void HidePendingLimitIndicator()
     {
         _pendingLimitBannerTimer.Stop();
+        _pendingLimitApplyAnimationLocked = false;
 
         var bannerWasVisible = PendingLimitBannerText.Visibility == Visibility.Visible;
         _pendingLimitBannerActive = false;
         var version = ++_pendingLimitBannerVersion;
+        HideAllPendingCancelButtons(immediate: false);
 
         if (bannerWasVisible)
         {
@@ -1590,7 +1885,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             var from = PendingLimitBannerText.Opacity;
             PendingLimitBannerText.BeginAnimation(OpacityProperty, null);
             PendingLimitBannerText.Opacity = from;
-            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(200))
+            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(100))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -1608,7 +1903,7 @@ public partial class MainWindow : Window, IScheduleModalHost
                 LimitSummaryLayer.BeginAnimation(OpacityProperty, null);
                 LimitSummaryLayer.Opacity = 0;
                 LimitSummaryLayer.Visibility = Visibility.Visible;
-                var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+                var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
@@ -1633,7 +1928,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             var from = PendingLimitCompactText.Opacity;
             PendingLimitCompactText.BeginAnimation(OpacityProperty, null);
             PendingLimitCompactText.Opacity = from;
-            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(220))
+            var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(110))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
@@ -1664,7 +1959,9 @@ public partial class MainWindow : Window, IScheduleModalHost
         _pendingLimitBannerTimer.Stop();
         _pendingLimitBannerActive = false;
         _pendingLimitHasPending = false;
+        _pendingLimitApplyAnimationLocked = false;
         ++_pendingLimitBannerVersion;
+        HideAllPendingCancelButtons(immediate: true);
 
         PendingLimitBannerText.BeginAnimation(OpacityProperty, null);
         PendingLimitBannerText.Opacity = 0;
@@ -1678,6 +1975,173 @@ public partial class MainWindow : Window, IScheduleModalHost
         LimitSummaryLayer.BeginAnimation(OpacityProperty, null);
         LimitSummaryLayer.Opacity = 1;
         LimitSummaryLayer.Visibility = Visibility.Visible;
+    }
+
+    private void PendingLimitCompactHost_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) =>
+        ShowPendingCancelButton(PendingLimitCompactText, CancelPendingLimitCompactButton, banner: false);
+
+    private void PendingLimitCompactHost_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) =>
+        HidePendingCancelButton(CancelPendingLimitCompactButton, banner: false, immediate: false);
+
+    private void PendingLimitBannerHost_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) =>
+        ShowPendingCancelButton(PendingLimitBannerText, CancelPendingLimitBannerButton, banner: true);
+
+    private void PendingLimitBannerHost_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) =>
+        HidePendingCancelButton(CancelPendingLimitBannerButton, banner: true, immediate: false);
+
+    private void RevealPendingCancelButtonIfHovered()
+    {
+        if (_pendingLimitApplyAnimationLocked)
+        {
+            return;
+        }
+
+        if (PendingLimitBannerText.Visibility == Visibility.Visible && PendingLimitBannerHost.IsMouseOver)
+        {
+            ShowPendingCancelButton(PendingLimitBannerText, CancelPendingLimitBannerButton, banner: true);
+        }
+        else if (PendingLimitCompactText.Visibility == Visibility.Visible && PendingLimitCompactHost.IsMouseOver)
+        {
+            ShowPendingCancelButton(PendingLimitCompactText, CancelPendingLimitCompactButton, banner: false);
+        }
+    }
+
+    private void ShowPendingCancelButton(TextBlock text, Button button, bool banner)
+    {
+        if (_pendingLimitApplyAnimationLocked)
+        {
+            return;
+        }
+
+        if (!_pendingLimitHasPending && !_pendingLimitBannerActive)
+        {
+            return;
+        }
+
+        if (text.Visibility != Visibility.Visible || text.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var version = NextPendingCancelVersion(banner);
+        button.Visibility = Visibility.Visible;
+        button.IsHitTestVisible = true;
+
+        var from = button.Opacity;
+        button.BeginAnimation(OpacityProperty, null);
+        button.Opacity = from;
+
+        var fadeIn = new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(120))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        fadeIn.Completed += (_, _) =>
+        {
+            if (!IsCurrentPendingCancelVersion(banner, version))
+            {
+                return;
+            }
+
+            button.BeginAnimation(OpacityProperty, null);
+            button.Opacity = 1;
+        };
+        button.BeginAnimation(OpacityProperty, fadeIn);
+    }
+
+    private void HidePendingCancelButton(Button button, bool banner, bool immediate)
+    {
+        var version = NextPendingCancelVersion(banner);
+        button.IsHitTestVisible = false;
+
+        if (button.Visibility != Visibility.Visible)
+        {
+            button.Opacity = 0;
+            return;
+        }
+
+        var from = button.Opacity;
+        button.BeginAnimation(OpacityProperty, null);
+        button.Opacity = from;
+
+        if (immediate)
+        {
+            button.Opacity = 0;
+            button.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var fadeOut = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (!IsCurrentPendingCancelVersion(banner, version))
+            {
+                return;
+            }
+
+            button.BeginAnimation(OpacityProperty, null);
+            button.Opacity = 0;
+            button.Visibility = Visibility.Collapsed;
+        };
+        button.BeginAnimation(OpacityProperty, fadeOut);
+    }
+
+    private void HideAllPendingCancelButtons(bool immediate)
+    {
+        HidePendingCancelButton(CancelPendingLimitCompactButton, banner: false, immediate);
+        HidePendingCancelButton(CancelPendingLimitBannerButton, banner: true, immediate);
+    }
+
+    private int NextPendingCancelVersion(bool banner) =>
+        banner ? ++_pendingCancelBannerVersion : ++_pendingCancelCompactVersion;
+
+    private bool IsCurrentPendingCancelVersion(bool banner, int version) =>
+        banner ? _pendingCancelBannerVersion == version : _pendingCancelCompactVersion == version;
+
+    private async void CancelPendingLimit_Click(object sender, RoutedEventArgs e)
+    {
+        HideAllPendingCancelButtons(immediate: true);
+
+#if DEBUG
+        if (IsPassiveSimulation)
+        {
+            _passiveSimulator.CancelPendingLimit();
+            RenderSnapshot(_passiveSimulator.CreateSnapshot());
+            return;
+        }
+#endif
+
+        if (IsOfflineMode)
+        {
+            var ok = TryUpdateOfflineState(
+                state =>
+                {
+                    state.PendingLimitMinutes = null;
+                    state.PendingLimitApplyAtUtc = null;
+                },
+                out var error);
+
+            if (!ok)
+            {
+                ShowLimitStatus(error, success: false);
+            }
+
+            return;
+        }
+
+        var sent = await _pipeClient.SendCancelPendingLimitAsync();
+        if (sent)
+        {
+            _pendingLimitHasPending = false;
+            HidePendingLimitIndicator();
+            ClearLimitStatus();
+        }
+        else
+        {
+            ShowLimitStatus(L("LimitPendingCancelFailed"), success: false);
+        }
     }
 
     private void LimitSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1734,9 +2198,11 @@ public partial class MainWindow : Window, IScheduleModalHost
             return L("LimitRuleOffline");
         }
 
+        var increaseDelayHours = _snapshot?.LimitIncreaseDelayHours ?? LimiterConstants.IncreaseDelayHours;
+
         return minutes < _currentLimitMinutes
             ? L("LimitRuleDecrease")
-            : L("LimitRuleIncrease", LimiterConstants.IncreaseDelayHours);
+            : L("LimitRuleIncrease", increaseDelayHours);
     }
 
     private async Task ApplyLimitAsync(int minutes)
@@ -1744,6 +2210,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         ApplyLimitButton.IsEnabled = false;
         try
         {
+#if DEBUG
             if (IsPassiveSimulation)
             {
                 var result = _passiveSimulator.ApplyDailyLimit(minutes);
@@ -1764,6 +2231,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
                 return;
             }
+#endif
 
             if (IsOfflineMode)
             {
@@ -1793,9 +2261,11 @@ public partial class MainWindow : Window, IScheduleModalHost
 
                 if (minutes > previousLimit)
                 {
+                    var increaseDelayHours =
+                        _snapshot?.LimitIncreaseDelayHours ?? LimiterConstants.IncreaseDelayHours;
                     BeginPendingLimitBanner(
                         minutes,
-                        DateTimeOffset.UtcNow.AddHours(LimiterConstants.IncreaseDelayHours));
+                        DateTimeOffset.UtcNow.AddHours(increaseDelayHours));
                 }
                 else
                 {
@@ -1874,17 +2344,19 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private async Task StartServiceAsync()
     {
-        if (_startInProgress || _startButtonConsumed || IsProtectionActive())
+        if (_startInProgress || _startButtonConsumed || IsProtectionActive() || _protectionStartupRunning)
         {
             return;
         }
 
         // passive: вместо UAC и запуска службы включаем симулируемую защиту.
+#if DEBUG
         if (IsPassiveSimulation)
         {
             await StartPassiveProtectionAsync();
             return;
         }
+#endif
 
         var confirm = System.Windows.MessageBox.Show(
             this,
@@ -1899,10 +2371,13 @@ public partial class MainWindow : Window, IScheduleModalHost
         }
 
         _startInProgress = true;
+        _protectionStartPending = true;
+        FuelGauge.BeginPowerSurge();
         StartServiceButton.IsEnabled = false;
         StartServiceButton.Content = L("GuardStarting");
         ShowGuardStatus(L("GuardStartUac"), _warnBrush);
 
+        var confirmed = false;
         try
         {
             var started = await ServiceStatusHelper.StartServicesElevatedAsync();
@@ -1914,7 +2389,8 @@ public partial class MainWindow : Window, IScheduleModalHost
 
             ShowGuardStatus(L("GuardStartWaiting"), _warnBrush);
 
-            if (!await WaitForConnectionAsync(TimeSpan.FromSeconds(20)))
+            // Ждём именно подтверждения от службы (живой снимок), а не просто открытия канала.
+            if (!await WaitForProtectionConfirmationAsync(TimeSpan.FromSeconds(20)))
             {
                 ShowGuardStatus(L("GuardStartNoConnection"), _dangerBrush);
                 return;
@@ -1922,13 +2398,25 @@ public partial class MainWindow : Window, IScheduleModalHost
 
             _startButtonConsumed = true;
             GuardStatusText.Visibility = Visibility.Collapsed;
+            confirmed = true;
         }
         finally
         {
             _startInProgress = false;
             StartServiceButton.IsEnabled = true;
             StartServiceButton.Content = L("GuardStartButton");
-            UpdateProtectionIndicators();
+
+            if (!confirmed)
+            {
+                // Ошибка запуска: никаких анимаций, окно остаётся в исходном состоянии с текстом ошибки.
+                _protectionStartPending = false;
+                FuelGauge.EndPowerSurge();
+            }
+        }
+
+        if (confirmed)
+        {
+            await RunProtectionStartupSequenceAsync();
         }
     }
 
@@ -1939,21 +2427,21 @@ public partial class MainWindow : Window, IScheduleModalHost
         GuardStatusText.Visibility = Visibility.Visible;
     }
 
-    private async Task<bool> WaitForConnectionAsync(TimeSpan timeout)
+    private async Task<bool> WaitForProtectionConfirmationAsync(TimeSpan timeout)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
 
         while (DateTimeOffset.UtcNow < deadline)
         {
-            if (_connected)
+            if (IsProtectionActive())
             {
                 return true;
             }
 
-            await Task.Delay(400);
+            await Task.Delay(100);
         }
 
-        return _connected;
+        return IsProtectionActive();
     }
 
     private async void TestAlert_Click(object sender, RoutedEventArgs e)
@@ -2012,9 +2500,10 @@ public partial class MainWindow : Window, IScheduleModalHost
     private void ShowAlertPreview(string kind, bool driveFinalMinuteCountdown = true) =>
         AlertBannerPresenter.Show(
             _bannerWindow,
-            AlertBannerPresenter.CreatePreview(kind),
+            AlertBannerPresenter.CreatePreview(kind, CurrentResetHourLocal),
             _snapshot?.RemainingSeconds ?? AlertBannerPresenter.PreviewRemainingSeconds,
-            driveFinalMinuteCountdown);
+            driveFinalMinuteCountdown,
+            _snapshot);
 
     private async Task PlayPreviewAlertAsync(string kind)
     {
@@ -2032,15 +2521,22 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private async Task RequestMaintenanceAsync()
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
-            var unlockAtUtc = _passiveSimulator.RequestMaintenance();
+            if (!_passiveSimulator.TryRequestMaintenance(out var unlockAtUtc, out var reason))
+            {
+                ShowUnlockStatus(reason, success: false);
+                return;
+            }
+
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             ShowUnlockStatus(
                 L("UnlockRequestedPassive", unlockAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")),
                 success: true);
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
@@ -2058,7 +2554,8 @@ public partial class MainWindow : Window, IScheduleModalHost
             }
             else
             {
-                ShowUnlockStatus(L("UnlockRequested"), success: true);
+                var delayHours = _snapshot?.SoftUnlockDelayHours ?? LimiterConstants.DefaultSoftUnlockDelayHours;
+                ShowUnlockStatus(L("UnlockRequested", delayHours), success: true);
             }
         }
         finally
@@ -2069,6 +2566,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
     private async void CancelMaintenance_Click(object sender, RoutedEventArgs e)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.CancelMaintenance();
@@ -2076,6 +2574,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             ShowUnlockStatus(L("UnlockCancelledPassive"), success: true);
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
@@ -2090,7 +2589,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             sent);
     }
 
-#if DEV_KILLSWITCH
+#if DEBUG
     /// <summary>Кнопка «Остановить» создается только в dev-сборке: в Release ее нет в дереве элементов.</summary>
     private void BuildDevForceStopControls()
     {
@@ -2111,9 +2610,10 @@ public partial class MainWindow : Window, IScheduleModalHost
         };
         _devForceStopStatusText.SetResourceReference(TextBlock.ForegroundProperty, "StatusWarningBrush");
 
-        DevForceStopHost.Children.Add(_devForceStopButton);
-        DevForceStopHost.Children.Add(_devForceStopStatusText);
-        DevForceStopHost.Visibility = Visibility.Collapsed;
+        _devForceStopHost = new StackPanel { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        _devForceStopHost.Children.Add(_devForceStopButton);
+        _devForceStopHost.Children.Add(_devForceStopStatusText);
+        GuardActionPanel.Children.Add(_devForceStopHost);
     }
 
     private async void DevForceStop_Click(object sender, RoutedEventArgs e)
@@ -2126,6 +2626,7 @@ public partial class MainWindow : Window, IScheduleModalHost
         _devForceStopButton.IsEnabled = false;
         try
         {
+            
             if (IsPassiveSimulation)
             {
                 _passiveSimulator.SetProtectionActive(false);
@@ -2170,6 +2671,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             return;
         }
 
+        // В Hard блок снятия по таймеру не скрывается, а гаснет и отключается в RefreshPolicyUi.
         if (DateTimeOffset.UtcNow < _unlockStatusUntil)
         {
             return;
@@ -2212,7 +2714,7 @@ public partial class MainWindow : Window, IScheduleModalHost
     {
         ResetCaptchaChallenge();
 
-        // passive: фразу выдаем локально, служба не участвует.
+#if DEBUG
         if (IsPassiveSimulation)
         {
             var phrase = CreatePassiveCaptchaPhrase();
@@ -2232,6 +2734,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             CaptchaStatusText.Text = L("CaptchaSimulated");
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
@@ -2361,6 +2864,7 @@ public partial class MainWindow : Window, IScheduleModalHost
 
         var answer = CaptchaAnswerBox.Text ?? string.Empty;
 
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _captchaSubmitPending = false;
@@ -2379,6 +2883,7 @@ public partial class MainWindow : Window, IScheduleModalHost
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         _captchaSubmitPending = true;
         UpdateCaptchaProgress(answer);

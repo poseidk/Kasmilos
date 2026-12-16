@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Kasmilos.UiAgent.Services;
 
@@ -10,25 +11,49 @@ internal static class WindowCommandExecutor
 {
     private const uint WmClose = 0x0010;
     private const int SwMinimize = 6;
+    private const int MinAllowedPid = 5;
 
-    public static void RequestSoftClose(IReadOnlyList<int> pids) =>
+    private static readonly string[] ProtectedWindowClasses = ["Shell_TrayWnd", "Progman", "WorkerW"];
+
+    public static void RequestSoftClose(IReadOnlyList<int>? pids) =>
         ForEachWindow(pids, hwnd => PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero));
 
-    public static void Minimize(IReadOnlyList<int> pids) =>
-        ForEachWindow(pids, hwnd => ShowWindow(hwnd, SwMinimize));
+    public static void Minimize(IReadOnlyList<int>? pids) =>
+        ForEachWindow(pids, hwnd => ShowWindowAsync(hwnd, SwMinimize));
 
-    private static void ForEachWindow(IReadOnlyList<int> pids, Action<IntPtr> action)
+    private static void ForEachWindow(IReadOnlyList<int>? pids, Action<IntPtr> action)
     {
-        if (pids.Count == 0)
+        if (pids is null || pids.Count == 0)
         {
             return;
         }
 
-        var targets = new HashSet<int>(pids);
+        var selfPid = Environment.ProcessId;
+        var targets = new HashSet<int>();
+
+        foreach (var pid in pids)
+        {
+            if (pid < MinAllowedPid || pid == selfPid)
+            {
+                continue;
+            }
+
+            targets.Add(pid);
+        }
+
+        if (targets.Count == 0)
+        {
+            return;
+        }
 
         EnumWindows(
             (hwnd, _) =>
             {
+                if (IsProtectedWindow(hwnd))
+                {
+                    return true;
+                }
+
                 GetWindowThreadProcessId(hwnd, out var windowPid);
                 if (targets.Contains((int)windowPid))
                 {
@@ -38,6 +63,26 @@ internal static class WindowCommandExecutor
                 return true;
             },
             IntPtr.Zero);
+    }
+
+    private static bool IsProtectedWindow(IntPtr hwnd)
+    {
+        var buffer = new StringBuilder(64);
+        if (GetClassName(hwnd, buffer, buffer.Capacity) <= 0)
+        {
+            return false;
+        }
+
+        var className = buffer.ToString();
+        foreach (var protectedClass in ProtectedWindowClasses)
+        {
+            if (string.Equals(className, protectedClass, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
@@ -50,10 +95,13 @@ internal static class WindowCommandExecutor
     private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ShowWindow(IntPtr hwnd, int cmdShow);
+    private static extern bool ShowWindowAsync(IntPtr hwnd, int nCmdShow);
 }

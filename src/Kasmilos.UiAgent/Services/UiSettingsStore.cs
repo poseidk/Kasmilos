@@ -25,6 +25,12 @@ public sealed class UiSettings
     /// <summary>Код языка, выбранный пользователем вручную; null - выбор ещё не делался.</summary>
     public string? Language { get; set; }
 
+    /// <summary>Ревизия обучения, которую пользователь уже прошел или пропустил.</summary>
+    public int CompletedOnboardingRevision { get; set; }
+
+    /// <summary>Локальный кэш последнего найденного обновления; null до первой проверки.</summary>
+    public UpdateCache? UpdateCache { get; set; }
+
     public UiSettings Clone() => new()
     {
         PrimaryDeviceId = PrimaryDeviceId,
@@ -32,7 +38,9 @@ public sealed class UiSettings
         PrimaryAlertMode = PrimaryAlertMode,
         SecondaryDeviceId = SecondaryDeviceId,
         SecondaryAlertMode = SecondaryAlertMode,
-        Language = Language
+        Language = Language,
+        CompletedOnboardingRevision = CompletedOnboardingRevision,
+        UpdateCache = UpdateCache?.Clone()
     };
 }
 
@@ -42,6 +50,9 @@ public sealed class UiSettingsStore
     public const int MinVolumePercent = 5;
     public const int MaxVolumePercent = 100;
     public const int VolumeStepPercent = 5;
+
+    /// <summary>Актуальная ревизия обучения для v1.0.0.</summary>
+    public const int CurrentOnboardingRevision = 1;
 
     /// <summary>Маркер явного выбора «Нет» в списках аудиоустройств.</summary>
     public const string DisabledDeviceId = "__none__";
@@ -61,12 +72,16 @@ public sealed class UiSettingsStore
     private UiSettings _current;
 
     public UiSettingsStore()
-    {
-        SettingsPath = Path.Combine(
+        : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Kasmilos",
-            "ui-settings.json");
+            "ui-settings.json"))
+    {
+    }
 
+    public UiSettingsStore(string settingsPath)
+    {
+        SettingsPath = settingsPath;
         _current = Load();
     }
 
@@ -155,6 +170,21 @@ public sealed class UiSettingsStore
         settings.PrimaryAlertMode = NormalizeAlertMode(settings.PrimaryAlertMode);
         settings.SecondaryAlertMode = NormalizeAlertMode(settings.SecondaryAlertMode);
         settings.Language = NormalizeLanguage(settings.Language);
+        settings.CompletedOnboardingRevision = Math.Max(0, settings.CompletedOnboardingRevision);
+
+        if (settings.UpdateCache is { } updateCache)
+        {
+            updateCache.Version ??= string.Empty;
+            updateCache.Severity = UpdateSeverities.IsValid(updateCache.Severity)
+                ? updateCache.Severity
+                : UpdateSeverities.Optional;
+            updateCache.DownloadUrl ??= string.Empty;
+            updateCache.Sha256 ??= string.Empty;
+            updateCache.InstallerSignature ??= string.Empty;
+            updateCache.ManifestSignature ??= string.Empty;
+            updateCache.SummaryRu ??= string.Empty;
+            updateCache.SummaryEn ??= string.Empty;
+        }
 
         if (string.IsNullOrWhiteSpace(settings.SecondaryDeviceId)
             || (IsRealDeviceId(settings.PrimaryDeviceId)

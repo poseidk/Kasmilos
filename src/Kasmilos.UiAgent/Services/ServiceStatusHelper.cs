@@ -64,6 +64,20 @@ public static class ServiceStatusHelper
         }
     }
 
+    /// <summary>Свежий запрос состояния службы в обход кэша (перед оффлайн-записью в state.bin).</summary>
+    public static bool IsServiceRunningFresh()
+    {
+        var running = IsServiceRunning();
+
+        lock (CacheGate)
+        {
+            _cachedRunning = running;
+            _cachedAt = DateTimeOffset.UtcNow;
+        }
+
+        return running;
+    }
+
     /// <summary>
     /// Запускает защиту от имени администратора. Возвращает false, если пользователь отменил UAC
     /// (<see cref="ErrorCancelled"/>) или запуск невозможен.
@@ -115,8 +129,8 @@ public static class ServiceStatusHelper
     }
 
     /// <summary>
-    /// Ищет Kasmilos.Core.exe рядом с UiAgent и, если сборка опубликована как
-    /// единый каталог, в каталоге установки.
+    /// Возвращает проверенный путь Kasmilos.Core.exe для UAC-запуска.
+    /// В Release допустим только путь строго внутри доверенного каталога установки.
     /// </summary>
     private static string? ResolveCoreServicePath()
     {
@@ -125,15 +139,29 @@ public static class ServiceStatusHelper
             return _cachedExecutablePath;
         }
 
+        var installDir = Path.GetFullPath(LimiterConstants.InstallDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var installedCore = Path.GetFullPath(Path.Combine(LimiterConstants.InstallDirectory, "Kasmilos.Core.exe"));
+        var trustedInstallPath = installedCore.StartsWith(installDir, StringComparison.OrdinalIgnoreCase)
+            ? installedCore
+            : null;
+
+#if DEBUG
         string[] candidates =
         [
             Path.Combine(AppContext.BaseDirectory, "Kasmilos.Core.exe"),
-            Path.Combine(LimiterConstants.InstallDirectory, "Kasmilos.Core.exe")
+            trustedInstallPath ?? string.Empty
         ];
+#else
+        string[] candidates =
+        [
+            trustedInstallPath ?? string.Empty
+        ];
+#endif
 
         foreach (var candidate in candidates)
         {
-            if (File.Exists(candidate))
+            if (!string.IsNullOrEmpty(candidate) && File.Exists(candidate))
             {
                 _cachedExecutablePath = candidate;
                 return candidate;

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using Kasmilos.Shared;
 using Kasmilos.UiAgent.Services;
 
@@ -11,6 +12,14 @@ namespace Kasmilos.UiAgent;
 /// </summary>
 public partial class MainWindow
 {
+#if DEBUG
+    private const int DemoPowBetweenRunsPauseMs = 450;
+    private const int DemoPowResetSettleMs = ProtectionTransitionDurationMs + 80;
+    private const int PassiveStartDelayMs = 1000;
+
+    // Вторая строка dev-панели: Height="34" переключателя + Margin top 6.
+    private const double DevToolbarSecondRowHeight = 40;
+
     /// <summary>Режим сменился: трей обновляет dev-пункты меню.</summary>
     internal event EventHandler? DevRunModeChanged;
 
@@ -26,6 +35,13 @@ public partial class MainWindow
         }
 
         DevToolbarPanel.Visibility = Visibility.Visible;
+        DevModeSwitchPanel.Visibility = Visibility.Visible;
+
+        // Двухстрочная dev-панель занимает дополнительную строку внизу окна.
+        if (!double.IsNaN(Height))
+        {
+            Height += DevToolbarSecondRowHeight;
+        }
 
         // passive-симуляция использует настройки звука из своего временного файла.
         _audioNotifier.SettingsProvider = GetAudioSettings;
@@ -48,6 +64,28 @@ public partial class MainWindow
         }
 
         _passiveSimulator.PrepareStatusPreview();
+
+        if (_devRunMode != DevRunMode.Passive)
+        {
+            SetDevRunMode(DevRunMode.Passive);
+            return;
+        }
+
+        RenderSnapshot(_passiveSimulator.CreateSnapshot());
+    }
+
+    /// <summary>
+    /// Состояние для <c>--dev --screen=block-grace</c>: активная блокировка,
+    /// запущенная игра и 5-минутный грейс для проверки мигания первого деления и hover-текста.
+    /// </summary>
+    private void ShowPassiveBlockGracePreview()
+    {
+        if (!_devMode)
+        {
+            return;
+        }
+
+        _passiveSimulator.PrepareBlockGracePreview();
 
         if (_devRunMode != DevRunMode.Passive)
         {
@@ -145,10 +183,12 @@ public partial class MainWindow
         GuardStatusText.Text = string.Empty;
         GuardStatusText.Visibility = Visibility.Collapsed;
 
+        ClearPolicyStatus();
+
         _unlockStatusUntil = DateTimeOffset.MinValue;
         MaintenanceCountdownText.Visibility = Visibility.Collapsed;
 
-#if DEV_KILLSWITCH
+#if DEBUG
         if (_devForceStopStatusText is not null)
         {
             _devForceStopStatusText.Text = string.Empty;
@@ -171,7 +211,9 @@ public partial class MainWindow
             0,
             isBlocked: false,
             hasData: false,
-            gameDay: "-");
+            gameDay: "-",
+            LimiterConstants.ResetHourLocal,
+            blockEndsAtUtc: null);
 
         ResetStatusSlotInstant();
         ActiveGamesText.Text = string.Empty;
@@ -184,6 +226,8 @@ public partial class MainWindow
         ScheduleModalControl.Tick(DateTimeOffset.UtcNow);
         UpdateFoldersPanel(force: true);
         UpdateMaintenancePanel();
+        ResetPolicyView();
+        UpdatePolicyPanel(null);
     }
 
     private void UpdateDevToolbarState()
@@ -198,8 +242,10 @@ public partial class MainWindow
 
             // В active dev-кнопки неактивны: нельзя вмешиваться в состояние живой службы.
             DevSimGameButton.IsEnabled = passive;
+            DevBlockGraceButton.IsEnabled = passive;
             DevBurnSegmentButton.IsEnabled = passive;
             DevUnlockButton.IsEnabled = passive;
+            DevPowButton.IsEnabled = passive;
             SyncDevSimGameToggle();
         }
         finally
@@ -239,6 +285,18 @@ public partial class MainWindow
         }
     }
 
+    private void DevBlockGrace_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsPassiveSimulation)
+        {
+            return;
+        }
+
+        _passiveSimulator.StartBlockWithGrace();
+        SyncDevSimGameToggle();
+        RenderSnapshot(_passiveSimulator.CreateSnapshot());
+    }
+
     private void DevBurnSegment_Click(object sender, RoutedEventArgs e)
     {
         if (!IsPassiveSimulation)
@@ -263,30 +321,137 @@ public partial class MainWindow
         RenderSnapshot(_passiveSimulator.CreateSnapshot());
     }
 
+    private void DevOnboarding_Click(object sender, RoutedEventArgs e) => StartOnboardingTour();
+
     /// <summary>
     /// «Запустить» в passive: короткая асинхронная пауза, затем защита включается
-    /// и запускается та же двухфазная анимация сжатия карточки, что и с живой службой.
+    /// и запускается та же двухфазная связка «Фаза 1 -> Power Surge», что и с живой службой.
     /// </summary>
     private async Task StartPassiveProtectionAsync()
     {
+        if (_startInProgress || _protectionStartupRunning)
+        {
+            return;
+        }
+
         _startInProgress = true;
+        _protectionStartPending = true;
+        FuelGauge.BeginPowerSurge();
         StartServiceButton.IsEnabled = false;
         StartServiceButton.Content = L("GuardStarting");
         ShowGuardStatus("Запуск защиты (симуляция)…", _warnBrush);
 
+        var confirmed = false;
         try
         {
-            await Task.Delay(170);
+            // Намеренная задержка ответа службы, близкая к реальной системе.
+            await Task.Delay(PassiveStartDelayMs);
             _passiveSimulator.SetProtectionActive(true);
 
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
+            confirmed = true;
         }
         finally
         {
             _startInProgress = false;
             StartServiceButton.IsEnabled = true;
             StartServiceButton.Content = L("GuardStartButton");
-            UpdateProtectionIndicators();
+
+            if (!confirmed)
+            {
+                _protectionStartPending = false;
+                FuelGauge.EndPowerSurge();
+            }
+        }
+
+        if (confirmed)
+        {
+            await RunProtectionStartupSequenceAsync();
+        }
+    }
+
+    private async void DevPowerSurge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsPassiveSimulation || _protectionStartupRunning)
+        {
+            return;
+        }
+
+        DevPowButton.IsEnabled = false;
+        try
+        {
+            await RunDevPowerSurgeOnceAsync();
+        }
+        finally
+        {
+            DevPowButton.IsEnabled = IsPassiveSimulation && !_protectionStartupRunning;
+        }
+    }
+
+    /// <summary>Готовит passive-симуляцию к автопрогону <c>--demo-pow</c>: исходное состояние без защиты.</summary>
+    internal void PrepareDevPowerSurgeDemo()
+    {
+        if (!_devMode || !IsPassiveSimulation)
+        {
+            return;
+        }
+
+        _passiveSimulator.SetProtectionActive(false);
+        RenderSnapshot(_passiveSimulator.CreateSnapshot());
+        UpdateProtectionIndicators();
+    }
+
+    /// <summary>Автопрогон демо: несколько последовательных запусков с паузой и сбросом между ними.</summary>
+    internal async Task RunDevPowerSurgeDemoAsync(int runs)
+    {
+        if (!_devMode || runs <= 0 || !IsPassiveSimulation)
+        {
+            return;
+        }
+
+        for (var i = 0; i < runs; i++)
+        {
+            if (i > 0)
+            {
+                await Task.Delay(DemoPowBetweenRunsPauseMs);
+            }
+
+            await RunDevPowerSurgeOnceAsync();
+        }
+    }
+
+    private async Task RunDevPowerSurgeOnceAsync()
+    {
+        if (!_devMode || !IsPassiveSimulation || _protectionStartupRunning)
+        {
+            return;
+        }
+
+        await ResetPassiveProtectionForDemoAsync();
+        await StartPassiveProtectionAsync();
+    }
+
+    private async Task ResetPassiveProtectionForDemoAsync()
+    {
+        if (!IsPassiveSimulation)
+        {
+            return;
+        }
+
+        _poweredOffVisual = false;
+        var wasActive = IsProtectionActive();
+
+        _passiveSimulator.SetProtectionActive(false);
+        RenderSnapshot(_passiveSimulator.CreateSnapshot());
+
+        if (wasActive)
+        {
+            // Обратная перестройка layout должна завершиться до старта нового прогона.
+            await Task.Delay(DemoPowResetSettleMs);
+        }
+        else
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         }
     }
 
@@ -315,16 +480,86 @@ public partial class MainWindow
         RenderSnapshot(_passiveSimulator.CreateSnapshot());
     }
 
+#else
+    private const bool IsPassiveSimulation = false;
+
+    internal event EventHandler? DevRunModeChanged
+    {
+        add { }
+        remove { }
+    }
+
+    internal bool IsPassiveDevMode => false;
+
+    private void InitializeDevMode()
+    {
+        DevToolbarPanel.Visibility = Visibility.Collapsed;
+        DevModeSwitchPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void DevModeOption_Checked(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevSimGame_Checked(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevSimGame_Unchecked(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevBlockGrace_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevBurnSegment_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevUnlock_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevPowerSurge_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private void DevOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    internal void PrepareDevPowerSurgeDemo()
+    {
+    }
+
+    internal Task RunDevPowerSurgeDemoAsync(int runs) => Task.CompletedTask;
+
+    internal void DevStopPassiveProtection()
+    {
+    }
+
+    internal void DevResetPassiveState()
+    {
+    }
+#endif
+
     private UiSettings GetAudioSettings() =>
+#if DEBUG
         IsPassiveSimulation ? _passiveSimulator.AudioSettings : _settingsStore.Current;
+#else
+        _settingsStore.Current;
+#endif
 
     private void UpdateAudioSettings(Action<UiSettings> mutate)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.UpdateAudio(mutate);
             return;
         }
+#endif
 
         _settingsStore.Update(mutate);
     }

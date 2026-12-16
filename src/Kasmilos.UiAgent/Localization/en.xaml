@@ -29,7 +29,8 @@
 
     <!-- ===== Status Slot ===== -->
     <sys:String x:Key="StatusInGame">In game: {0}</sys:String>
-    <sys:String x:Key="StatusPeriodBlocked">Block period is active until {0}. Launching or continuing games is disabled.</sys:String>
+    <sys:String x:Key="StatusPeriodBlocked">Block period is active until {0}</sys:String>
+    <sys:String x:Key="StatusPeriodBlockedCloseGame">Close the running game</sys:String>
     <sys:String x:Key="StatusDailyLimitExhausted">Games are blocked until {0} tomorrow.</sys:String>
     <sys:String x:Key="StatusTodayLabel">Today:</sys:String>
     <sys:String x:Key="StatusTodayMore">+ {0} more</sys:String>
@@ -41,7 +42,7 @@
     <sys:String x:Key="LimitApplyButton">Apply</sys:String>
     <sys:String x:Key="LimitCurrentNone">Current limit: -</sys:String>
     <sys:String x:Key="LimitCurrent">Current limit: {0}</sys:String>
-    <sys:String x:Key="LimitCurrentOffline">Current limit: {0} (offline)</sys:String>
+    <sys:String x:Key="LimitCurrentOffline">Current limit: {0}</sys:String>
     <sys:String x:Key="LimitPendingScheduled">Scheduled: in {0}</sys:String>
     <sys:String x:Key="LimitPendingCompact">({0} min in {1})</sys:String>
     <sys:String x:Key="LimitPendingApplying">Scheduled: {0} - applying.</sys:String>
@@ -51,8 +52,10 @@
     <sys:String x:Key="LimitAppliedPassive">Limit changed to {0} - applied immediately (passive).</sys:String>
     <sys:String x:Key="LimitIncreasePassive">Limit increase to {0} will take effect on {1}.</sys:String>
     <sys:String x:Key="LimitChangedPassive">Limit changed to {0} (passive).</sys:String>
-    <sys:String x:Key="LimitAppliedOffline">Limit changed to {0} - applied immediately (offline).</sys:String>
+    <sys:String x:Key="LimitAppliedOffline">Limit changed to {0} - applied immediately.</sys:String>
     <sys:String x:Key="LimitRequestSent">Request for {0} sent to Kasmilos Core.</sys:String>
+    <sys:String x:Key="LimitPendingCancel">Cancel?</sys:String>
+    <sys:String x:Key="LimitPendingCancelFailed">Failed to cancel the pending limit.</sys:String>
     <sys:String x:Key="ErrorNoServiceLimit">No connection to Kasmilos Core - limit not changed.</sys:String>
 
     <!-- ===== Confirmation ===== -->
@@ -67,7 +70,7 @@
     <sys:String x:Key="ConfirmStart">Start: {0}</sys:String>
     <sys:String x:Key="ConfirmEnd">End: {0}</sys:String>
     <sys:String x:Key="ConfirmDuration">Duration: {0}</sys:String>
-    <sys:String x:Key="ConfirmOfflineNote">Service is stopped in offline mode - this block can be removed immediately.</sys:String>
+    <sys:String x:Key="ConfirmOfflineNote">Service is stopped - this block can be removed immediately.</sys:String>
     <sys:String x:Key="ConfirmOk">Confirm</sys:String>
 
     <!-- ===== Quick Block ===== -->
@@ -115,8 +118,8 @@
 
     <!-- ===== Block Removal Rules ===== -->
     <sys:String x:Key="BlockRuleInstant">An instant block cannot be removed before it expires.</sys:String>
-    <sys:String x:Key="BlockRuleTomorrow">Can be removed no later than 6 hours before start.</sys:String>
-    <sys:String x:Key="BlockRuleDate">Can be removed no later than 24 hours before start.</sys:String>
+    <sys:String x:Key="BlockRuleTomorrow">Can be removed no later than {0} hours before start.</sys:String>
+    <sys:String x:Key="BlockRuleDate">Can be removed no later than {0} hours before start.</sys:String>
 
     <!-- ===== Custom Date Block Overlay ===== -->
     <sys:String x:Key="CustomBlockDateLabel">Date</sys:String>
@@ -132,8 +135,27 @@
     <sys:String x:Key="SettingsTitle">Settings</sys:String>
     <sys:String x:Key="SettingsTabNotifications">Notifications</sys:String>
     <sys:String x:Key="SettingsTabFolders">Game folders</sys:String>
-    <sys:String x:Key="SettingsTabUnlock">Unlock</sys:String>
+    <sys:String x:Key="SettingsTabUnlock">Restrictions</sys:String>
     <sys:String x:Key="SettingsTabUpdates">Updates</sys:String>
+    <sys:String x:Key="SettingsModeSectionTitle">Protection mode</sys:String>
+    <sys:String x:Key="SettingsModeSoft">Soft</sys:String>
+    <sys:String x:Key="SettingsModeHard">Hard</sys:String>
+    <sys:String x:Key="SettingsModeSwitchTooltip">Switch protection mode</sys:String>
+    <sys:String x:Key="SettingsModeHardLockedTooltip">The switch is locked in Hard mode</sys:String>
+    <sys:String x:Key="SettingsSoftSectionTitle">Soft settings</sys:String>
+    <sys:String x:Key="SettingsSoftResetHourLabel">Day reset</sys:String>
+    <sys:String x:Key="SettingsSoftUnlockDelayLabel">Unlock delay</sys:String>
+    <sys:String x:Key="SettingsSoftGracePeriodLabel">Exit grace time</sys:String>
+    <sys:String x:Key="SettingsHoursUnit">h</sys:String>
+    <sys:String x:Key="SettingsMinutesUnit">min</sys:String>
+    <sys:String x:Key="SettingsFrictionSectionTitle">Friction timers</sys:String>
+    <sys:String x:Key="SettingsFrictionLimitIncrease">Limit increase</sys:String>
+    <sys:String x:Key="SettingsFrictionScheduleWeakening">Schedule weakening</sys:String>
+    <sys:String x:Key="SettingsFrictionBlockCancel">Block cancel</sys:String>
+    <sys:String x:Key="SettingsPolicyReset">Reset</sys:String>
+    <sys:String x:Key="SettingsPolicyApplyErrorNoService">No connection to Kasmilos Core - settings not applied.</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmPrompt">Are you sure?</sys:String>
+    <sys:String x:Key="SettingsPolicyHardConfirmYes">Yes</sys:String>
     <sys:String x:Key="SettingsVolumeLabel">Alert volume</sys:String>
     <sys:String x:Key="SettingsVolumeShort">Volume</sys:String>
     <sys:String x:Key="SettingsVolumeTooltip">Alert volume, 5% step</sys:String>
@@ -156,23 +178,45 @@
     <sys:String x:Key="SettingsFoldersCustom">Additional game folders</sys:String>
     <sys:String x:Key="SettingsFoldersEmpty">No additional folders.</sys:String>
     <sys:String x:Key="SettingsFolderRemove">Remove</sys:String>
-    <sys:String x:Key="SettingsMaintenanceTitle">Maintenance mode (48h)</sys:String>
-    <sys:String x:Key="SettingsMaintenanceHint">To update or uninstall the app, the service will disable protection in 48 hours.</sys:String>
-    <sys:String x:Key="SettingsMaintenanceRequest">Request unlock (48h)</sys:String>
+    <sys:String x:Key="SettingsMaintenanceTitle">Timed unlock</sys:String>
+    <sys:String x:Key="SettingsMaintenanceHint">In Soft mode, protection will be disabled automatically after the selected delay.</sys:String>
+    <sys:String x:Key="SettingsMaintenanceRequest">Request unlock</sys:String>
     <sys:String x:Key="SettingsMaintenanceCancel">Cancel request</sys:String>
-    <sys:String x:Key="SettingsEmergencyTitle">Emergency unlock</sys:String>
+    <sys:String x:Key="SettingsEmergencyTitle">Unlock via CAPTCHA</sys:String>
     <sys:String x:Key="SettingsEmergencyHint">You will need to type a long phrase from an image with no mistakes.</sys:String>
-    <sys:String x:Key="SettingsEmergencyButton">Emergency unlock (random text)</sys:String>
+    <sys:String x:Key="SettingsEmergencyButton">Unlock via CAPTCHA</sys:String>
     <sys:String x:Key="SettingsUpdatesTitle">Updates</sys:String>
     <sys:String x:Key="SettingsUpdatesCurrent">Current version: {0}</sys:String>
     <sys:String x:Key="SettingsUpdatesHint">Update checking and installation will be available in future versions of Kasmilos.</sys:String>
+    <sys:String x:Key="SettingsUpdatesCheckButton">Check for updates</sys:String>
+    <sys:String x:Key="SettingsUpdatesActualPill">Actual</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedPill">Outdated</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpToDate">Up to date</sys:String>
+    <sys:String x:Key="SettingsUpdatesOutdatedNote">A new version is available</sys:String>
+    <sys:String x:Key="SettingsUpdatesOptionalPill">Optional</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalPill">Critical</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpdateButton">Update</sys:String>
+    <sys:String x:Key="SettingsUpdatesVerifying">Verifying</sys:String>
+    <sys:String x:Key="SettingsUpdatesGameRunning">Close the game to install the update</sys:String>
+    <sys:String x:Key="SettingsUpdatesInfoTooltip">What's new</sys:String>
+    <sys:String x:Key="SettingsUpdatesCriticalButtonTooltip">Critical update available</sys:String>
+    <sys:String x:Key="SettingsUpdatesDevLabel">States</sys:String>
+    <sys:String x:Key="SettingsUpdatesNoSummary">No changelog provided</sys:String>
+    <sys:String x:Key="SettingsUpdatesCheckFailed">Couldn't check for updates. Check your internet connection.</sys:String>
+    <sys:String x:Key="SettingsUpdatesUpdateFailed">Couldn't update the app. Please try again later.</sys:String>
+    <sys:String x:Key="SettingsUpdatesSignatureFailed">Couldn't verify the update manifest signature.</sys:String>
+    <sys:String x:Key="SettingsUpdatesManifestInvalid">The update manifest is invalid or unsupported.</sys:String>
+    <sys:String x:Key="SettingsUpdatesExperimentalWarning">{0} is an experimental build: bugs are possible, avoid long unlock delays, and game launchers may temporarily be detected as games.</sys:String>
+    <sys:String x:Key="ExperimentalVersionTooltip">Experimental build: bugs are possible. Avoid very long unlock delays. Game launchers may temporarily be detected as games.</sys:String>
+    <sys:String x:Key="SettingsUnlockExperimentalHintLine1">Experimental: avoid setting long delays</sys:String>
+    <sys:String x:Key="SettingsUnlockExperimentalHintLine2">Launchers may temporarily count as games</sys:String>
     <sys:String x:Key="SettingsFeedbackText">Spotted a bug or have ideas to improve Kasmilos? Send feedback via</sys:String>
     <sys:String x:Key="SettingsFeedbackLink">Google Form</sys:String>
     <sys:String x:Key="SettingsFeedbackUrl">https://forms.gle/deKrFrjsj2V2YbqaA</sys:String>
     <sys:String x:Key="SettingsCheckSound">Test sound</sys:String>
     <sys:String x:Key="SettingsAddFolder">Add folder</sys:String>
     <sys:String x:Key="SettingsSoundUnchecked">Sound has not been tested yet.</sys:String>
-    <sys:String x:Key="SettingsFolderRemovalHint">Folder removal takes effect in 24 hours.</sys:String>
+    <sys:String x:Key="SettingsFolderRemovalHint">Folder removal takes effect in {0} hours.</sys:String>
     <sys:String x:Key="SettingsNoDevices">No active output devices found.</sys:String>
     <sys:String x:Key="SettingsSoundPlaying">Playing test sound…</sys:String>
     <sys:String x:Key="SettingsSoundPlayed">Sound played</sys:String>
@@ -186,11 +230,11 @@
     <sys:String x:Key="FolderAddedPassive">Folder added: {0} (passive)</sys:String>
     <sys:String x:Key="FolderAdded">Folder added: {0}</sys:String>
     <sys:String x:Key="ErrorNoServiceFolder">No connection to Kasmilos Core - folder not added.</sys:String>
-    <sys:String x:Key="FolderRemovalPassive">Folder removal will take effect in 24 hours ({0}, passive).</sys:String>
+    <sys:String x:Key="FolderRemovalPassive">Folder removal will take effect in {0} hours ({1}, passive).</sys:String>
     <sys:String x:Key="FolderRemoved">Folder removed: {0}</sys:String>
     <sys:String x:Key="ErrorNoServiceFolderRemoval">No connection to Kasmilos Core - removal not requested.</sys:String>
-    <sys:String x:Key="FolderRemovalPending">Removal will take effect 24 hours after the request.</sys:String>
-    <sys:String x:Key="FolderRemovalSent">Folder removal will take effect in 24 hours.</sys:String>
+    <sys:String x:Key="FolderRemovalPending">Removal will take effect {0} hours after the request.</sys:String>
+    <sys:String x:Key="FolderRemovalSent">Folder removal will take effect in {0} hours.</sys:String>
     <sys:String x:Key="FolderRemovalOffline">Will be removed immediately: service is stopped.</sys:String>
     <sys:String x:Key="FolderRemovalApplying">Applying removal…</sys:String>
     <sys:String x:Key="FolderRemovalScheduled">Removal scheduled in {0} ({1})</sys:String>
@@ -199,7 +243,7 @@
     <sys:String x:Key="UnlockRequestedPassive">Request accepted (passive): protection disables on {0}.</sys:String>
     <sys:String x:Key="UnlockOffline">Service is stopped: protection is inactive, no unlock needed.</sys:String>
     <sys:String x:Key="ErrorNoServiceUnlock">No connection to Kasmilos Core - request not sent.</sys:String>
-    <sys:String x:Key="UnlockRequested">Request accepted: protection will disable in 48 hours.</sys:String>
+    <sys:String x:Key="UnlockRequested">Request accepted: protection will disable in {0} h.</sys:String>
     <sys:String x:Key="UnlockCancelledPassive">Unlock request cancelled (passive).</sys:String>
     <sys:String x:Key="UnlockCancelledOffline">Unlock request cancelled.</sys:String>
     <sys:String x:Key="UnlockCancelled">Unlock request cancelled.</sys:String>
@@ -207,7 +251,7 @@
     <sys:String x:Key="UnlockCountdown">Unlocks in {0} (local {1})</sys:String>
 
     <!-- ===== Random Text ===== -->
-    <sys:String x:Key="CaptchaTitle">Emergency unlock</sys:String>
+    <sys:String x:Key="CaptchaTitle">Unlock via CAPTCHA</sys:String>
     <sys:String x:Key="CaptchaInstructions">Type the entire text from the image exactly, character by character - including case, spaces, and punctuation. Copy and paste are disabled.</sys:String>
     <sys:String x:Key="CaptchaNewPhrase">New phrase</sys:String>
     <sys:String x:Key="CaptchaConfirm">Confirm unlock</sys:String>
@@ -216,7 +260,7 @@
     <sys:String x:Key="CaptchaProgressError">Matched: {0} / {1} characters · first mistake at position {2}</sys:String>
     <sys:String x:Key="CaptchaRequesting">Requesting phrase from Kasmilos Core…</sys:String>
     <sys:String x:Key="CaptchaSimulated">Simulated phrase generated: type the text from the image.</sys:String>
-    <sys:String x:Key="CaptchaOffline">Service is stopped - emergency unlock is unavailable.</sys:String>
+    <sys:String x:Key="CaptchaOffline">Service is stopped - unlock via CAPTCHA is unavailable.</sys:String>
     <sys:String x:Key="CaptchaNoService">No connection to Kasmilos Core - phrase not received.</sys:String>
     <sys:String x:Key="CaptchaExpires">Phrase expires at {0}. Confirmation is accepted no earlier than {1} s after generation.</sys:String>
     <sys:String x:Key="CaptchaMinTyping">Confirmation is accepted no earlier than {0} s after generation.</sys:String>
@@ -227,7 +271,7 @@
     <sys:String x:Key="CaptchaPasteDisabled">Pasting is disabled - type the phrase manually.</sys:String>
     <sys:String x:Key="CaptchaCopyDisabled">Copy and paste are disabled - type the phrase manually.</sys:String>
 
-    <!-- ===== Offline State ===== -->
+    <!-- ===== Service Stopped State ===== -->
     <sys:String x:Key="ErrorSaveState">Failed to save state to state.bin (no write access to C:\ProgramData\Kasmilos).</sys:String>
     <sys:String x:Key="ErrorMutateState">Failed to update state: {0}</sys:String>
 
@@ -250,12 +294,12 @@
     <sys:String x:Key="BannerWarn15Title">15 minutes left</sys:String>
     <sys:String x:Key="BannerWarn15Message">Save your progress and finish your current match.</sys:String>
     <sys:String x:Key="BannerWarn5Title">5 minutes left</sys:String>
-    <sys:String x:Key="BannerWarn5Message">Wrap up your game: after zero, the final minute begins.</sys:String>
-    <sys:String x:Key="BannerFinalMinuteTitle">Final minute left</sys:String>
+    <sys:String x:Key="BannerWarn5Message">Wrap up your game: after zero, the final countdown begins ({0} min).</sys:String>
+    <sys:String x:Key="BannerFinalMinuteTitle">{0} min left</sys:String>
     <sys:String x:Key="BannerFinalMinuteMessage">Save your progress - the game will close when the countdown ends.</sys:String>
     <sys:String x:Key="BannerFinalMinuteHint">Keyboard and mouse activity will not extend the timer.</sys:String>
     <sys:String x:Key="BannerLimitTitle">Time is up for today</sys:String>
-    <sys:String x:Key="BannerLimitMessage">Daily gaming time is exhausted - games are blocked until 07:00.&#x0a;Limit increases take effect after 48 hours.</sys:String>
+    <sys:String x:Key="BannerLimitMessage">Daily gaming time is exhausted - games are blocked until {0}.&#x0a;Limit increases take effect after {1} hours.</sys:String>
     <sys:String x:Key="BannerCountdown">{0} sec left</sys:String>
     <sys:String x:Key="BannerBlockedMessage">A scheduled block period is active.</sys:String>
     <sys:String x:Key="BannerBlockedHint">Block is active until {0}. Removal is only allowed in advance.</sys:String>
@@ -270,6 +314,8 @@
 
     <!-- ===== Fuel Gauge ===== -->
     <sys:String x:Key="GaugeSummary">Remaining today until {0}:00</sys:String>
+    <sys:String x:Key="GaugeSummaryBlocked">Until block ends: {0}</sys:String>
+    <sys:String x:Key="GaugeSummaryBlockGrace">Time left to close game</sys:String>
     <sys:String x:Key="GaugeNoData">No data</sys:String>
 
     <!-- ===== Schedule and blocks: modal window ===== -->
@@ -301,13 +347,13 @@
     <sys:String x:Key="ScheduleHintImmediate">Applied immediately: protection increases.</sys:String>
     <sys:String x:Key="ScheduleHintGrace">Rule was just created: the change applies immediately.</sys:String>
     <sys:String x:Key="ScheduleHintOffline">Service is stopped: the change is saved and applied immediately.</sys:String>
-    <sys:String x:Key="ScheduleHintDelayed">Weakening applies in 24 hours.</sys:String>
+    <sys:String x:Key="ScheduleHintDelayed">Weakening applies in {0} hours.</sys:String>
     <sys:String x:Key="ScheduleHintDuplicate">This rule already exists.</sys:String>
     <sys:String x:Key="ScheduleBlockTomorrowAt">Block tomorrow ({0}-{1})</sys:String>
     <sys:String x:Key="SchedulePickDate">+ Pick date</sys:String>
     <sys:String x:Key="ScheduleOneOffActive">Active now · until {0}</sys:String>
     <sys:String x:Key="ScheduleOneOffCountdown">In {0} · removable for {1} more</sys:String>
-    <sys:String x:Key="ScheduleOneOffCountdownOffline">In {0} · removable now while offline</sys:String>
+    <sys:String x:Key="ScheduleOneOffCountdownOffline">In {0} · removable now</sys:String>
     <sys:String x:Key="ScheduleOneOffClosed">In {0} · cancel window closed</sys:String>
     <sys:String x:Key="ScheduleOneOffRemove">Remove</sys:String>
     <sys:String x:Key="ScheduleOneOffLockTooltip">Cancel window closed: too little time remains before start.</sys:String>
@@ -321,6 +367,32 @@
     <sys:String x:Key="CustomBlockPresetEvening">Evening 18:00-23:00</sys:String>
     <sys:String x:Key="CustomBlockCancelUntil">Can cancel until {0}</sys:String>
     <sys:String x:Key="CustomBlockCancelWarning">Cannot be cancelled after confirmation</sys:String>
+
+    <!-- ===== Onboarding (spotlight tour) ===== -->
+    <sys:String x:Key="OnboardingNext">Next</sys:String>
+    <sys:String x:Key="OnboardingFinish">Done</sys:String>
+    <sys:String x:Key="OnboardingSkip">Skip</sys:String>
+    <sys:String x:Key="OnboardingDevStart">Start tour</sys:String>
+    <sys:String x:Key="OnboardingStep1Title">Status and daily limit</sys:String>
+    <sys:String x:Key="OnboardingStep1Body">Hover over the progress bar to hide the tiles and see a detailed summary for today. The daily limit is set here as well: you can decrease it immediately, while an increase takes effect only after the waiting timer.</sys:String>
+    <sys:String x:Key="OnboardingStep21Title">Schedule and blocks</sys:String>
+    <sys:String x:Key="OnboardingStep21Body">Active recurring intervals and the queue of one-off blocks are visible right here, with state updating in real time.</sys:String>
+    <sys:String x:Key="OnboardingStep22Title">Recurring schedule</sys:String>
+    <sys:String x:Key="OnboardingStep22Body">Set repeating blocked periods separately for weekdays and weekends. While protection is active, the schedule cannot be weakened instantly.</sys:String>
+    <sys:String x:Key="OnboardingStep23Title">One-off blocks</sys:String>
+    <sys:String x:Key="OnboardingStep23Body">One-off blocks are great for deadlines, sessions, or important days. Scheduled intervals line up in a queue and trigger automatically.</sys:String>
+    <sys:String x:Key="OnboardingStep31Title">Output devices and volume</sys:String>
+    <sys:String x:Key="OnboardingStep31Body">Choose the primary device and headphones for sound alerts. Alert volume is adjusted right here in the upper-right corner.</sys:String>
+    <sys:String x:Key="OnboardingStep32Title">Alert preview</sys:String>
+    <sys:String x:Key="OnboardingStep32Body">Check in advance how pop-up warnings look and how the signal sounds before the limit ends or a block starts, so you can save your game calmly.</sys:String>
+    <sys:String x:Key="OnboardingStep41Title">Soft and Hard modes</sys:String>
+    <sys:String x:Key="OnboardingStep41Body">This switch sets how strict protection is: Soft allows timed removal and flexible settings, while Hard locks them and can only be unlocked via CAPTCHA.</sys:String>
+    <sys:String x:Key="OnboardingStep42Title">Settings and friction timers</sys:String>
+    <sys:String x:Key="OnboardingStep42Body">On the right you can configure Soft options (day reset, unlock delay, exit grace time) and friction timers. While protection is off, changes apply immediately.</sys:String>
+    <sys:String x:Key="OnboardingStep43Title">Unlock methods</sys:String>
+    <sys:String x:Key="OnboardingStep43Body">On the left are the ways to disable protection: the scheduled timer (Soft mode only) and unlock via CAPTCHA.</sys:String>
+    <sys:String x:Key="OnboardingStep5Title">Starting protection</sys:String>
+    <sys:String x:Key="OnboardingStep5Body">Once everything is set, activate protection here. Kasmilos minimizes to the tray and keeps enforcing limits autonomously even after a PC restart.</sys:String>
 
 
 </ResourceDictionary>

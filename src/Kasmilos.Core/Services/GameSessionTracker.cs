@@ -1,10 +1,10 @@
 namespace Kasmilos.Core.Services;
 
 /// <summary>
-/// Отслеживает один основной игровой сеанс. Основной игрой становится первый обнаруженный
-/// игровой процесс (по PID): вторая игра, запущенная параллельно, сеанс не переключает.
-/// Завершение основного PID (в том числе перезапуск игры с новым PID) начинает новый сеанс,
-/// причем следующей основной игрой становится уже запущенная игра, если она есть.
+/// Tracks a single primary game session. The first detected game process (by PID) becomes
+/// primary; a second game launched in parallel does not switch the session. When the primary
+/// PID exits (including a restart with a new PID), a new session starts and the next primary
+/// game is an already running one, if any.
 /// </summary>
 public sealed class GameSessionTracker
 {
@@ -15,8 +15,8 @@ public sealed class GameSessionTracker
     private long _startedAtTick;
 
     /// <summary>
-    /// Обновляет основной сеанс по текущему списку активных игр (в порядке обнаружения)
-    /// и возвращает отображаемую игру и длительность сеанса в секундах.
+    /// Updates the primary session from the current active games (in detection order)
+    /// and returns the displayed game and session duration in seconds.
     /// </summary>
     public (string? Game, int Seconds) Update(IReadOnlyList<(int Pid, string Path)> activeGames)
     {

@@ -347,14 +347,13 @@ internal sealed class OneOffBlockRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void Update(DateTimeOffset nowUtc, bool offline)
+    public void Update(DateTimeOffset nowUtc, bool offline, int blockCancelCutoffHours)
     {
+        var cutoff = TimeSpan.FromHours(blockCancelCutoffHours);
         var canRemoveByTime = _period.Kind switch
         {
-            BlockKind.Tomorrow =>
-                _period.StartUtc - nowUtc >= TimeSpan.FromHours(LimiterConstants.TomorrowCancelCutoffHours),
-            BlockKind.CustomDate =>
-                _period.StartUtc - nowUtc > TimeSpan.FromHours(LimiterConstants.CustomDateCancelCutoffHours),
+            BlockKind.Tomorrow => _period.StartUtc - nowUtc >= cutoff,
+            BlockKind.CustomDate => _period.StartUtc - nowUtc > cutoff,
             _ => false
         };
 
@@ -393,16 +392,13 @@ internal sealed class OneOffBlockRow : INotifyPropertyChanged
             return;
         }
 
-        var cutoff = _period.Kind == BlockKind.Tomorrow
-            ? TimeSpan.FromHours(LimiterConstants.TomorrowCancelCutoffHours)
-            : TimeSpan.FromHours(LimiterConstants.CustomDateCancelCutoffHours);
         var windowLeft = _period.StartUtc - nowUtc - cutoff;
 
         StatusText = ScheduleText.L(
             "ScheduleOneOffCountdown",
             LocalizedFormatting.Relative(remaining),
             LocalizedFormatting.Relative(windowLeft < TimeSpan.Zero ? TimeSpan.Zero : windowLeft));
-        Amber = remaining < TimeSpan.FromHours(24);
+        Amber = windowLeft < cutoff;
     }
 
     private static string KindKey(BlockKind kind) => kind switch
@@ -437,6 +433,7 @@ public partial class ScheduleModalOverlay : UserControl
 
     /// <summary>Тот же темп, что у скользящей плашки вкладок модалки настроек.</summary>
     private const int TabIndicatorDurationMs = 190;
+    private const string RowsSignatureReset = "\u0001reset";
     private const double OpenScaleFrom = 0.985;
 
     // Переключатель правила: бегунок едет тем же темпом, что плашка вкладок настроек.
@@ -513,6 +510,7 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
 
         SyncRules(nowUtc);
         SyncOneOff(nowUtc);
+        UpdateBlockTomorrowButtonText();
         UpdateTabCounters();
     }
 
@@ -532,6 +530,122 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
 
         return false;
     }
+
+    // ---- Точки входа для spotlight-обучения ----
+
+    /// <summary>Сбрасывает анимации открытия/слайда, чтобы вырез считался по финальным координатам.</summary>
+    public void SettleAnimationsForOnboarding()
+    {
+        if (ModalCardScale is not null)
+        {
+            ModalCardScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ModalCardScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            ModalCardScale.ScaleX = 1;
+            ModalCardScale.ScaleY = 1;
+        }
+
+        if (ModalCardShift is not null)
+        {
+            ModalCardShift.BeginAnimation(TranslateTransform.YProperty, null);
+            ModalCardShift.Y = 0;
+        }
+
+        ResetContentPanel(RecurringPanel);
+        ResetContentPanel(OneOffPanel);
+        ResetContentPanel(RulesView);
+        ResetContentPanel(EditorView);
+    }
+
+    /// <summary>Плавно гасит/возвращает видимую панель расписания для очистки демо-данных обучения.</summary>
+    public void AnimateContentOpacity(double targetOpacity, int durationMs, Action? completed = null)
+    {
+        var panels = new List<FrameworkElement>();
+        if (RecurringPanel is not null && RecurringPanel.Visibility == Visibility.Visible)
+        {
+            panels.Add(RecurringPanel);
+        }
+
+        if (OneOffPanel is not null && OneOffPanel.Visibility == Visibility.Visible)
+        {
+            panels.Add(OneOffPanel);
+        }
+
+        if (panels.Count == 0)
+        {
+            completed?.Invoke();
+            return;
+        }
+
+        var remaining = panels.Count;
+        foreach (var panel in panels)
+        {
+            var current = panel.Opacity;
+            panel.BeginAnimation(OpacityProperty, null);
+            panel.Opacity = current;
+
+            if (durationMs <= 0)
+            {
+                panel.Opacity = targetOpacity;
+                if (--remaining == 0)
+                {
+                    completed?.Invoke();
+                }
+
+                continue;
+            }
+
+            var fade = new DoubleAnimation(current, targetOpacity, TimeSpan.FromMilliseconds(durationMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            fade.Completed += (_, _) =>
+            {
+                panel.BeginAnimation(OpacityProperty, null);
+                panel.Opacity = targetOpacity;
+                if (--remaining == 0)
+                {
+                    completed?.Invoke();
+                }
+            };
+            panel.BeginAnimation(OpacityProperty, fade);
+        }
+    }
+
+    public void SelectRecurringTab()
+    {
+        if (TabRecurring is not null)
+        {
+            TabRecurring.IsChecked = true;
+        }
+    }
+
+    public void SelectOneOffTab()
+    {
+        if (TabOneOff is not null)
+        {
+            TabOneOff.IsChecked = true;
+        }
+    }
+
+    public FrameworkElement ModalCardTarget => ModalCard;
+
+    public FrameworkElement HeaderTitleTarget => TitleText;
+
+    public FrameworkElement TabStripTarget => TabStrip;
+
+    public FrameworkElement AddRuleButtonTarget => AddRuleButton;
+
+    public FrameworkElement BlockTomorrowButtonTarget => BlockTomorrowButton;
+
+    public FrameworkElement PickDateButtonTarget => PickDateButton;
+
+    public FrameworkElement RecurringTabTarget => TabRecurring;
+
+    public FrameworkElement OneOffTabTarget => TabOneOff;
+
+    public FrameworkElement RecurringContentTarget => RecurringPanel;
+
+    public FrameworkElement OneOffContentTarget => OneOffPanel;
 
     private IScheduleModalHost? Host => Window.GetWindow(this) as IScheduleModalHost;
 
@@ -566,8 +680,8 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
         try
         {
             CloseEditor();
-            _rulesSignature = string.Empty;
-            _oneOffSignature = string.Empty;
+            _rulesSignature = RowsSignatureReset;
+            _oneOffSignature = RowsSignatureReset;
             _tabIndex = -1;
             TabRecurring.IsChecked = true;
             RecurringPanel.Visibility = Visibility.Visible;
@@ -595,11 +709,7 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
     private void ApplyLocalization()
     {
         UpdateTabCounters();
-
-        BlockTomorrowButton.Content = L(
-            "ScheduleBlockTomorrowAt",
-            $"{LimiterConstants.ResetHourLocal:00}:00",
-            $"{LimiterConstants.ResetHourLocal:00}:00");
+        UpdateBlockTomorrowButtonText();
 
         for (var day = 0; day < _dayToggles.Count; day++)
         {
@@ -610,6 +720,17 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
         {
             EditorTitleText.Text = L(_editingRuleId is null ? "ScheduleEditorNewTitle" : "ScheduleEditorEditTitle");
             UpdateEditorHint();
+        }
+    }
+
+    private void UpdateBlockTomorrowButtonText()
+    {
+        var resetHour = Host?.Snapshot?.ResetHourLocal ?? LimiterConstants.ResetHourLocal;
+        var clock = $"{resetHour:00}:00";
+        var text = L("ScheduleBlockTomorrowAt", clock, clock);
+        if (!string.Equals(BlockTomorrowButton.Content as string, text, StringComparison.Ordinal))
+        {
+            BlockTomorrowButton.Content = text;
         }
     }
 
@@ -730,9 +851,11 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
         }
 
         var offline = Host?.IsOffline == true;
+        var cutoffHours = Host?.Snapshot?.BlockCancelCutoffHours
+            ?? LimiterConstants.CustomDateCancelCutoffHours;
         foreach (var row in _oneOffRows)
         {
-            row.Update(nowUtc, offline);
+            row.Update(nowUtc, offline, cutoffHours);
         }
 
         SetVisible(OneOffEmptyText, _oneOffRows.Count == 0);
@@ -750,9 +873,20 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
 
     private void RebuildRows()
     {
-        _rulesSignature = string.Empty;
-        _oneOffSignature = string.Empty;
+        _rulesSignature = RowsSignatureReset;
+        _oneOffSignature = RowsSignatureReset;
         Tick(DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Принудительно пересобирает коллекции строк и счетчики вкладок из текущего снимка (в т.ч. скрыто).</summary>
+    public void RefreshFromSnapshot(DateTimeOffset nowUtc)
+    {
+        CloseEditor();
+        _rulesSignature = RowsSignatureReset;
+        _oneOffSignature = RowsSignatureReset;
+        SyncRules(nowUtc);
+        SyncOneOff(nowUtc);
+        UpdateTabCounters();
     }
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
@@ -1050,9 +1184,14 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
             warn = true;
         }
 
+        var weakeningDelayHours = host?.Snapshot?.ScheduleWeakeningDelayHours
+            ?? LimiterConstants.RecurringWeakeningDelayHours;
+
         EditorHintText.BeginAnimation(OpacityProperty, null);
         EditorHintText.Opacity = 1;
-        EditorHintText.Text = L(key);
+        EditorHintText.Text = key == "ScheduleHintDelayed"
+            ? L(key, weakeningDelayHours)
+            : L(key);
         EditorHintText.Foreground = warn ? _warnBrush : _mutedBrush;
     }
 
@@ -1281,9 +1420,11 @@ private const int RuleSwitchSlideDurationMs = TabIndicatorDurationMs;
                 }
                 else
                 {
+                    var weakeningDelayHours = host.Snapshot?.ScheduleWeakeningDelayHours
+                        ?? LimiterConstants.RecurringWeakeningDelayHours;
                     row.ShowPending(
                         PendingRuleChangeKind.Disable,
-                        nowUtc.AddHours(LimiterConstants.RecurringWeakeningDelayHours),
+                        nowUtc.AddHours(weakeningDelayHours),
                         nowUtc);
                 }
 

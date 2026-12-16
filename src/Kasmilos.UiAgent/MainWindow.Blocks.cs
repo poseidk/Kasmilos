@@ -18,6 +18,7 @@ public partial class MainWindow
     private SolidColorBrush? _instantBlockBorder;
     private SolidColorBrush? _instantBlockText;
     private bool? _instantBlockAccentApplied;
+    private bool? _quickBlockControlsEnabled;
 
     // ---- Быстрая блокировка: пресеты и горизонтальные степперы ----
 
@@ -32,7 +33,7 @@ public partial class MainWindow
     // Колесо над строкой степпера крутит значение и снимает активный пресет, как ручной клик.
     private void InstantHours_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0)
+        if (e.Delta == 0 || !IsQuickBlockInteractionEnabled)
         {
             return;
         }
@@ -43,7 +44,7 @@ public partial class MainWindow
 
     private void InstantMinutes_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0)
+        if (e.Delta == 0 || !IsQuickBlockInteractionEnabled)
         {
             return;
         }
@@ -105,11 +106,11 @@ public partial class MainWindow
         _instantMinutes = totalMinutes % 60;
     }
 
-    /// <summary>Целевое время пресета «До утра»: ближайшие 07:00, но не раньше чем через 30 минут.</summary>
-    private static DateTimeOffset ComputeMorningEndUtc()
+    /// <summary>Целевое время пресета «До утра»: ближайший час сброса суток, но не раньше чем через 30 минут.</summary>
+    private DateTimeOffset ComputeMorningEndUtc()
     {
         var nowLocal = DateTime.Now;
-        var target = nowLocal.Date.AddHours(LimiterConstants.ResetHourLocal);
+        var target = nowLocal.Date.AddHours(CurrentResetHourLocal);
 
         if (target - nowLocal < TimeSpan.FromMinutes(QuickBlockMorningThresholdMinutes))
         {
@@ -192,7 +193,7 @@ public partial class MainWindow
     /// Кнопка быстрой блокировки активна только при работающей защите: в паузе она серая,
     /// при активации плавно переходит в янтарный акцент вместе с панелью защиты.
     /// </summary>
-    private void UpdateInstantBlockState()
+    private void UpdateInstantBlockState(bool immediate = false)
     {
         if (InstantBlockButton is null)
         {
@@ -202,8 +203,10 @@ public partial class MainWindow
         EnsureInstantBlockBrushes();
 
         var totalMinutes = (_instantHours * 60) + _instantMinutes;
-        var accent = totalMinutes > 0 && IsProtectionActive();
+        var protectionActive = IsQuickBlockInteractionEnabled;
+        var accent = totalMinutes > 0 && protectionActive;
 
+        UpdateQuickBlockControlsEnabled(protectionActive, !immediate && _instantBlockAccentApplied is not null);
         InstantBlockButton.IsEnabled = accent;
 
         if (_instantBlockAccentApplied == accent)
@@ -212,13 +215,73 @@ public partial class MainWindow
         }
 
         // Первое применение мгновенное: при старте окна кнопка не «разгорается» из серого.
-        var animate = _instantBlockAccentApplied is not null;
+        var animate = !immediate && _instantBlockAccentApplied is not null;
         _instantBlockAccentApplied = accent;
 
         var duration = animate ? TimeSpan.FromMilliseconds(ProtectionTransitionDurationMs) : TimeSpan.Zero;
         AnimateInstantBlockColor(_instantBlockBackground, accent ? "AccentPrimaryBrush" : "ControlDisabledBgBrush", duration);
         AnimateInstantBlockColor(_instantBlockBorder, accent ? "AccentPrimaryBrush" : "BorderSubtleBrush", duration);
         AnimateInstantBlockColor(_instantBlockText, accent ? "TextOnAccentBrush" : "ControlDisabledTextBrush", duration);
+    }
+
+    private bool IsQuickBlockInteractionEnabled => IsProtectionActive() && !_poweredOffVisual;
+
+    /// <summary>
+    /// Все пресеты и степперы карточки «Быстрая блокировка» активны только при работающей защите;
+    /// при включении плавно проявляются, при выключении становятся неактивными и серыми.
+    /// </summary>
+    private void UpdateQuickBlockControlsEnabled(bool enabled, bool animate)
+    {
+        if (_quickBlockControlsEnabled == enabled)
+        {
+            return;
+        }
+
+        var animateTransition = animate && _quickBlockControlsEnabled is not null;
+        _quickBlockControlsEnabled = enabled;
+
+        FrameworkElement[] controls =
+        [
+            QuickPreset30Button,
+            QuickPreset60Button,
+            QuickPreset120Button,
+            QuickPresetMorningButton,
+            InstantHoursDownButton,
+            InstantHoursUpButton,
+            InstantMinutesDownButton,
+            InstantMinutesUpButton
+        ];
+
+        foreach (var control in controls)
+        {
+            if (control is null)
+            {
+                continue;
+            }
+
+            control.IsEnabled = enabled;
+            control.BeginAnimation(OpacityProperty, null);
+            control.Opacity = 1d;
+
+            if (!animateTransition)
+            {
+                continue;
+            }
+
+            var fade = new DoubleAnimation(
+                enabled ? 0.55d : 0.85d,
+                1d,
+                TimeSpan.FromMilliseconds(ProtectionTransitionDurationMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            fade.Completed += (_, _) =>
+            {
+                control.BeginAnimation(OpacityProperty, null);
+                control.Opacity = 1d;
+            };
+            control.BeginAnimation(OpacityProperty, fade);
+        }
     }
 
     /// <summary>
@@ -315,7 +378,7 @@ public partial class MainWindow
     {
         var tomorrow = DateTime.Today.AddDays(1);
         var startLocal = new DateTime(
-            tomorrow.Year, tomorrow.Month, tomorrow.Day, LimiterConstants.ResetHourLocal, 0, 0, DateTimeKind.Unspecified);
+            tomorrow.Year, tomorrow.Month, tomorrow.Day, CurrentResetHourLocal, 0, 0, DateTimeKind.Unspecified);
         var endLocal = startLocal.AddDays(1);
 
         ShowBlockConfirmation(
@@ -324,7 +387,7 @@ public partial class MainWindow
             ToUtcOffset(startLocal),
             ToUtcOffset(endLocal),
             BlockKind.Tomorrow,
-            L("BlockRuleTomorrow"));
+            L("BlockRuleTomorrow", CurrentBlockCancelCutoffHours));
     }
 
     // ---- Блокировка на дату ----
@@ -513,8 +576,9 @@ public partial class MainWindow
         InfoEndText.Text = L("ConfirmEnd", end.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
         InfoDurationText.Text = L("ConfirmDuration", FormatDuration(end - start));
 
-        var cutoff = TimeSpan.FromHours(LimiterConstants.CustomDateCancelCutoffHours);
-        var deadline = localStart.DateTime.AddHours(-LimiterConstants.CustomDateCancelCutoffHours);
+        var cutoffHours = CurrentBlockCancelCutoffHours;
+        var cutoff = TimeSpan.FromHours(cutoffHours);
+        var deadline = localStart.DateTime.AddHours(-cutoffHours);
         CancelDeadlineText.Text = L("CustomBlockCancelUntil", LocalizedFormatting.DayMonthTime(deadline));
         CancelWarningText.Visibility =
             !IsOfflineMode && localStart.DateTime - DateTime.Now < cutoff
@@ -531,7 +595,7 @@ public partial class MainWindow
             startUtc,
             endUtc,
             BlockKind.CustomDate,
-            L("BlockRuleDate"));
+            L("BlockRuleDate", CurrentBlockCancelCutoffHours));
     }
 
     // ---- Подтверждение перед любой блокировкой ----
@@ -611,6 +675,7 @@ public partial class MainWindow
 
     private async Task ApplyBlockAsync(PendingBlockRequest request)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.AddBlockPeriod(new BlockedPeriod(
@@ -619,15 +684,17 @@ public partial class MainWindow
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(
-                state => state.BlockedPeriods.Add(new BlockedPeriod(
-                    Guid.NewGuid(), request.StartUtc, request.EndUtc, request.Label, request.Kind)),
-                out _);
+            if (TryUpdateOfflineBlockState(
+                    state => state.BlockedPeriods.Add(new BlockedPeriod(
+                        Guid.NewGuid(), request.StartUtc, request.EndUtc, request.Label, request.Kind))))
+            {
+                HideOverlay(CustomBlockOverlay);
+            }
 
-            HideOverlay(CustomBlockOverlay);
             return;
         }
 
@@ -654,9 +721,10 @@ public partial class MainWindow
 
         var nowUtc = DateTimeOffset.UtcNow;
         var nowLocal = DateTime.Now;
-        var allRules = _snapshot?.RecurringRules ?? [];
+        var scheduleSource = _onboardingDemoSnapshot ?? _snapshot;
+        var allRules = scheduleSource?.RecurringRules ?? [];
         var activeRules = allRules.Where(rule => rule.Enabled && rule.DaysMask != 0).ToList();
-        var oneOff = (_snapshot?.BlockedPeriods ?? []).Where(period => period.EndUtc > nowUtc).ToList();
+        var oneOff = (scheduleSource?.BlockedPeriods ?? []).Where(period => period.EndUtc > nowUtc).ToList();
 
         var signature = $"{activeRules.Count}#{LocalizationManager.Current.EffectiveLanguage}#"
             + string.Join("|", activeRules.Take(ScheduleShownRules).Select(
@@ -680,7 +748,11 @@ public partial class MainWindow
         ScheduleRulesMoreText.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
         ScheduleRulesMoreText.Text = hidden > 0 ? L("ScheduleMoreRules", hidden) : string.Empty;
 
-        ScheduleQueuedText.Text = L("ScheduleQueued", oneOff.Count(period => period.Kind != BlockKind.Instant));
+        if (!_onboardingQueuedCounterAnimating)
+        {
+            ScheduleQueuedText.Text = L("ScheduleQueued", oneOff.Count(period => period.Kind != BlockKind.Instant));
+        }
+
         UpdateScheduleNearest(allRules, oneOff, nowLocal);
     }
 
@@ -773,7 +845,7 @@ public partial class MainWindow
 
     // ---- IScheduleModalHost: действия окна расписания в трех режимах ----
 
-    StatusSnapshot? IScheduleModalHost.Snapshot => _snapshot;
+    StatusSnapshot? IScheduleModalHost.Snapshot => _onboardingDemoSnapshot ?? _snapshot;
 
     bool IScheduleModalHost.IsOffline => IsOfflineMode;
 
@@ -797,16 +869,18 @@ public partial class MainWindow
     async Task IScheduleModalHost.AddRecurringRuleAsync(
         int daysMask, int startMinuteOfDay, int endMinuteOfDay)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.AddRecurringRule(daysMask, startMinuteOfDay, endMinuteOfDay);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(
+            TryUpdateOfflineBlockState(
                 state => state.RecurringRules.Add(new RecurringBlockRule
                 {
                     Id = Guid.NewGuid().ToString("D"),
@@ -816,8 +890,7 @@ public partial class MainWindow
                     Enabled = true,
                     CreatedAtUtc = DateTimeOffset.UtcNow,
                     HasTriggeredSinceCreation = false
-                }),
-                out _);
+                }));
             return;
         }
 
@@ -827,17 +900,19 @@ public partial class MainWindow
     async Task IScheduleModalHost.UpdateRecurringRuleAsync(
         string ruleId, int daysMask, int startMinuteOfDay, int endMinuteOfDay, bool enabled)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.UpdateRecurringRule(ruleId, daysMask, startMinuteOfDay, endMinuteOfDay, enabled);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
             // Оффлайн-режим: службы нет, отложенные ослабления не нужны - правка сохраняется сразу.
-            TryUpdateOfflineState(
+            TryUpdateOfflineBlockState(
                 state =>
                 {
                     var rule = state.RecurringRules.FirstOrDefault(item => item.Id == ruleId);
@@ -851,8 +926,7 @@ public partial class MainWindow
                     rule.EndMinuteOfDay = endMinuteOfDay;
                     rule.Enabled = enabled;
                     rule.PendingChange = null;
-                },
-                out _);
+                });
             return;
         }
 
@@ -861,16 +935,18 @@ public partial class MainWindow
 
     async Task IScheduleModalHost.ToggleRecurringRuleAsync(string ruleId, bool enabled)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.ToggleRecurringRule(ruleId, enabled);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(
+            TryUpdateOfflineBlockState(
                 state =>
                 {
                     var rule = state.RecurringRules.FirstOrDefault(item => item.Id == ruleId);
@@ -881,8 +957,7 @@ public partial class MainWindow
 
                     rule.Enabled = enabled;
                     rule.PendingChange = null;
-                },
-                out _);
+                });
             return;
         }
 
@@ -891,16 +966,18 @@ public partial class MainWindow
 
     async Task IScheduleModalHost.DeleteRecurringRuleAsync(string ruleId)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.DeleteRecurringRule(ruleId);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(state => state.RecurringRules.RemoveAll(item => item.Id == ruleId), out _);
+            TryUpdateOfflineBlockState(state => state.RecurringRules.RemoveAll(item => item.Id == ruleId));
             return;
         }
 
@@ -909,16 +986,18 @@ public partial class MainWindow
 
     async Task IScheduleModalHost.CancelRecurringRulePendingAsync(string ruleId)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.CancelRecurringRulePending(ruleId);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(
+            TryUpdateOfflineBlockState(
                 state =>
                 {
                     var rule = state.RecurringRules.FirstOrDefault(item => item.Id == ruleId);
@@ -926,8 +1005,7 @@ public partial class MainWindow
                     {
                         rule.PendingChange = null;
                     }
-                },
-                out _);
+                });
             return;
         }
 
@@ -936,19 +1014,37 @@ public partial class MainWindow
 
     async Task IScheduleModalHost.RemoveOneOffBlockAsync(Guid periodId)
     {
+#if DEBUG
         if (IsPassiveSimulation)
         {
             _passiveSimulator.RemoveBlockPeriod(periodId);
             RenderSnapshot(_passiveSimulator.CreateSnapshot());
             return;
         }
+#endif
 
         if (IsOfflineMode)
         {
-            TryUpdateOfflineState(state => state.BlockedPeriods.RemoveAll(period => period.Id == periodId), out _);
+            TryUpdateOfflineBlockState(state => state.BlockedPeriods.RemoveAll(period => period.Id == periodId));
             return;
         }
 
         await _pipeClient.SendUnblockPeriodAsync(periodId);
+    }
+
+    private bool TryUpdateOfflineBlockState(Action<LimiterState> mutate)
+    {
+        if (TryUpdateOfflineState(mutate, out var error))
+        {
+            return true;
+        }
+
+        System.Windows.MessageBox.Show(
+            this,
+            string.IsNullOrWhiteSpace(error) ? L("ErrorSaveState") : error,
+            "Kasmilos",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+        return false;
     }
 }

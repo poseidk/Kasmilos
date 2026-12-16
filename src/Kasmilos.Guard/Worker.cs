@@ -20,13 +20,13 @@ public class Worker(ILogger<Worker> logger, SecurityHardener securityHardener) :
             {
                 await Task.Delay(TickInterval, stoppingToken);
 
-                // Идёт разблокировка/удаление: не мешаем, тихо ждём штатной остановки.
+                // Unlock/uninstall in progress: stay out of the way and wait for a clean stop.
                 if (File.Exists(LimiterConstants.UnlockingFlagPath))
                 {
                     continue;
                 }
 
-                // Самозащита и перезапуск имеют смысл только в боевом размещении.
+                // Self-protection and restarts only make sense in a production install.
                 if (!WindowsServiceHelpers.IsWindowsService()
                     || !SecurityHardener.IsInstalledProductionPath())
                 {

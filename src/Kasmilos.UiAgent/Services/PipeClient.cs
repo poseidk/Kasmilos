@@ -12,6 +12,8 @@ public sealed record StatusSnapshot(
     double PlayedSecondsToday,
     double RemainingSeconds,
     double GraceRemainingSeconds,
+    double BlockGraceRemainingSeconds,
+    bool IsBlockGraceActive,
     bool IsCurrentlyBlocked,
     DateTimeOffset? CurrentBlockEndsAtUtc,
     DateOnly CurrentGameDay,
@@ -22,6 +24,12 @@ public sealed record StatusSnapshot(
     int ActiveSessionSeconds,
     int? PendingLimitMinutes,
     DateTimeOffset? PendingLimitApplyAtUtc,
+    ProtectionMode ProtectionMode,
+    int LimitIncreaseDelayHours,
+    int ScheduleWeakeningDelayHours,
+    int BlockCancelCutoffHours,
+    int ResetHourLocal,
+    int SoftUnlockDelayHours,
     IReadOnlyList<BlockedPeriod> BlockedPeriods,
     IReadOnlyList<RecurringBlockRule> RecurringRules,
     IReadOnlyList<string> BuiltInGameRoots,
@@ -29,13 +37,17 @@ public sealed record StatusSnapshot(
     IReadOnlyList<PendingFolderRemoval> PendingFolderRemovals,
     DateTimeOffset? MaintenanceUnlockAtUtc,
     IReadOnlyList<GameUsageEntry> TodayGameUsage,
-    DateTimeOffset ReceivedAtUtc)
+    DateTimeOffset ReceivedAtUtc,
+    int GracePeriodMinutes = LimiterConstants.DefaultGracePeriodMinutes,
+    UpdateStateSnapshot? Update = null)
 {
     internal static StatusSnapshot FromMessage(ServerMessage message) => new(
         message.DailyLimitMinutes,
         message.PlayedSecondsToday,
         message.RemainingSeconds,
         message.GraceRemainingSeconds,
+        message.BlockGraceRemainingSeconds,
+        message.IsBlockGraceActive,
         message.IsCurrentlyBlocked,
         message.CurrentBlockEndsAtUtc,
         message.CurrentGameDay,
@@ -46,6 +58,12 @@ public sealed record StatusSnapshot(
         message.ActiveSessionSeconds,
         message.PendingLimitMinutes,
         message.PendingLimitApplyAtUtc,
+        message.ProtectionMode,
+        message.LimitIncreaseDelayHours,
+        message.ScheduleWeakeningDelayHours,
+        message.BlockCancelCutoffHours,
+        message.ResetHourLocal,
+        message.SoftUnlockDelayHours,
         message.BlockedPeriods.ToArray(),
         message.RecurringRules.ToArray(),
         message.BuiltInGameRoots.ToArray(),
@@ -53,7 +71,9 @@ public sealed record StatusSnapshot(
         message.PendingFolderRemovals.ToArray(),
         message.MaintenanceUnlockAtUtc,
         message.TodayGameUsage.ToArray(),
-        DateTimeOffset.UtcNow);
+        DateTimeOffset.UtcNow,
+        message.GracePeriodMinutes,
+        message.Update);
 }
 
 /// <summary>Событие предупреждения: <see cref="Kind"/> из <see cref="AlertKinds"/>.</summary>
@@ -85,6 +105,7 @@ public sealed class PipeClient : IAsyncDisposable
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ReadInactivityTimeout = TimeSpan.FromSeconds(15);
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
@@ -114,6 +135,9 @@ public sealed class PipeClient : IAsyncDisposable
 
     /// <summary>CoreService отклонил команду с понятной причиной (например, отмена блокировки запрещена по времени).</summary>
     public event EventHandler<string>? CommandErrorReceived;
+
+    /// <summary>CoreService прислал обновленное состояние системы обновлений.</summary>
+    public event EventHandler<UpdateStateSnapshot>? UpdateStateReceived;
 
     public bool IsConnected => _connected;
 
@@ -182,6 +206,29 @@ public sealed class PipeClient : IAsyncDisposable
     public Task<bool> SendCancelMaintenanceAsync() =>
         TrySendAsync(new ClientMessage { Type = PipeMessageTypes.CancelMaintenance });
 
+    public Task<bool> SendUpdateProtectionPolicyAsync(
+        ProtectionMode? mode = null,
+        int? limitIncreaseDelayHours = null,
+        int? scheduleWeakeningDelayHours = null,
+        int? blockCancelCutoffHours = null,
+        int? resetHourLocal = null,
+        int? softUnlockDelayHours = null,
+        int? gracePeriodMinutes = null) =>
+        TrySendAsync(new ClientMessage
+        {
+            Type = PipeMessageTypes.UpdateProtectionPolicy,
+            ProtectionMode = mode,
+            LimitIncreaseDelayHours = limitIncreaseDelayHours,
+            ScheduleWeakeningDelayHours = scheduleWeakeningDelayHours,
+            BlockCancelCutoffHours = blockCancelCutoffHours,
+            ResetHourLocal = resetHourLocal,
+            SoftUnlockDelayHours = softUnlockDelayHours,
+            GracePeriodMinutes = gracePeriodMinutes
+        });
+
+    public Task<bool> SendCancelPendingLimitAsync() =>
+        TrySendAsync(new ClientMessage { Type = PipeMessageTypes.CancelPendingLimit });
+
     public Task<bool> SendAddRecurringRuleAsync(int daysMask, int startMinuteOfDay, int endMinuteOfDay) =>
         TrySendAsync(new ClientMessage
         {
@@ -228,7 +275,16 @@ public sealed class PipeClient : IAsyncDisposable
             Answer = answer
         });
 
-#if DEV_KILLSWITCH
+    public Task<bool> SendCheckUpdatesAsync(bool manual = true) =>
+        TrySendAsync(new ClientMessage { Type = PipeMessageTypes.CheckUpdates, Manual = manual });
+
+    public Task<bool> SendStartUpdateAsync() =>
+        TrySendAsync(new ClientMessage { Type = PipeMessageTypes.StartUpdate });
+
+    public Task<bool> SendGetUpdateStateAsync() =>
+        TrySendAsync(new ClientMessage { Type = PipeMessageTypes.GetUpdateState });
+
+#if DEBUG
     /// <summary>Дев-кнопка: мгновенная остановка CoreService + Watchdog без закрытия UiAgent.</summary>
     public Task<bool> SendDevForceStopServicesAsync() =>
         TrySendAsync(new ClientMessage { Type = PipeMessageTypes.DevForceStopServices });
@@ -314,7 +370,21 @@ public sealed class PipeClient : IAsyncDisposable
 
         while (!ct.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            string? line;
+            using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                readCts.CancelAfter(ReadInactivityTimeout);
+                try
+                {
+                    line = await reader.ReadLineAsync(readCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // Служба молчит дольше допустимого: рвем зависшее соединение и переподключаемся.
+                    throw new TimeoutException("Pipe read inactivity timeout");
+                }
+            }
+
             if (line is null)
             {
                 return;
@@ -406,6 +476,14 @@ public sealed class PipeClient : IAsyncDisposable
 
             case PipeMessageTypes.CommandError:
                 CommandErrorReceived?.Invoke(this, message.Message ?? string.Empty);
+                break;
+
+            case PipeMessageTypes.UpdateState:
+                if (message.Update is not null)
+                {
+                    UpdateStateReceived?.Invoke(this, message.Update);
+                }
+
                 break;
         }
     }

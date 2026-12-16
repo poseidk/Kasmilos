@@ -3,18 +3,18 @@ using System.Text.Json.Serialization;
 namespace Kasmilos.Shared;
 
 /// <summary>
-/// Режим оповещения для устройства вывода: голос вместе со звуковым сигналом,
-/// только звуковой сигнал или полное отключение оповещений на этом устройстве.
+/// Alert mode for an output device: voice with a sound, sound only,
+/// or no alerts on this device.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<AudioAlertMode>))]
 public enum AudioAlertMode
 {
-    /// <summary>Звуковой сигнал и речевой файл из <c>Assets/Audio</c>.</summary>
+    /// <summary>Sound plus a voice clip from <c>Assets/Audio</c>.</summary>
     VoiceAndSound = 0,
 
-    /// <summary>Только звуковой сигнал, без речевых файлов.</summary>
+    /// <summary>Sound only, no voice clips.</summary>
     SoundOnly = 1,
 
-    /// <summary>Устройство не озвучивает оповещения.</summary>
+    /// <summary>This device stays silent for alerts.</summary>
     None = 2
 }

@@ -487,3 +487,8 @@ obj/
 dist/
 src/Kasmilos.Setup/Assets/payload.zip
 
+# Release signing keys (never commit private keys)
+kasmilos-release.key
+*.key
+*.pem
+

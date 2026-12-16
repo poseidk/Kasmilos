@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace Kasmilos.Core.Services;
@@ -41,7 +42,7 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
             return;
         }
 
-        if (IsUiAgentRunningInSession((int)activeSessionId))
+        if (IsUiAgentRunningInSession((int)activeSessionId, uiAgentExePath))
         {
             return;
         }
@@ -63,7 +64,7 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
         }
     }
 
-    private static bool IsUiAgentRunningInSession(int sessionId)
+    private static bool IsUiAgentRunningInSession(int sessionId, string uiAgentExePath)
     {
         foreach (var process in Process.GetProcessesByName(UiAgentProcessName))
         {
@@ -71,12 +72,29 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
             {
                 try
                 {
-                    if (process.SessionId == sessionId)
+                    if (process.SessionId != sessionId)
                     {
-                        return true;
+                        continue;
                     }
+
+                    string? processPath = null;
+                    try
+                    {
+                        processPath = process.MainModule?.FileName;
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception or UnauthorizedAccessException)
+                    {
+                        // Путь недоступен — ориентируемся только на имя процесса и сессию.
+                    }
+
+                    if (!string.IsNullOrEmpty(processPath) && !PathsEqual(processPath, uiAgentExePath))
+                    {
+                        continue;
+                    }
+
+                    return true;
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception)
+                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception or UnauthorizedAccessException)
                 {
                     // Процесс уже завершился или недоступен — считаем, что его нет.
                 }
@@ -84,6 +102,20 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
         }
 
         return false;
+    }
+
+    private static bool PathsEqual(string first, string second)
+    {
+        try
+        {
+            var a = Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var b = Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     private void LaunchInSession(int sessionId, string uiAgentExePath)
@@ -128,7 +160,7 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
                 lpDesktop = "winsta0\\default"
             };
 
-            var commandLine = $"\"{uiAgentExePath}\" --tray";
+            var commandLine = new StringBuilder($"\"{uiAgentExePath}\" --tray");
             var workingDirectory = Path.GetDirectoryName(uiAgentExePath) ?? string.Empty;
 
             if (!CreateProcessAsUserW(
@@ -243,7 +275,7 @@ public sealed class SessionLauncher(ILogger<SessionLauncher> logger)
     private static extern bool CreateProcessAsUserW(
         IntPtr hToken,
         string? lpApplicationName,
-        string lpCommandLine,
+        StringBuilder lpCommandLine,
         IntPtr lpProcessAttributes,
         IntPtr lpThreadAttributes,
         bool bInheritHandles,

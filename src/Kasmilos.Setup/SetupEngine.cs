@@ -49,6 +49,11 @@ internal sealed class SetupEngine
 
     private static readonly string InstallDirectory = LimiterConstants.InstallDirectory;
     private static readonly string DataDirectory = LimiterConstants.DataDirectory;
+    private static readonly string ScExecutablePath = Path.Combine(Environment.SystemDirectory, "sc.exe");
+    private static readonly string SchTasksExecutablePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "schtasks.exe");
+    private static readonly string ExplorerExecutablePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
     private static readonly SecurityIdentifier LocalSystemSid = new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier AdministratorsSid = new(WellKnownSidType.BuiltinAdministratorsSid, null);
@@ -160,6 +165,7 @@ internal sealed class SetupEngine
                     "Kasmilos Core",
                     "Kasmilos core: NTP clock, game watching, limit enforcement, IFEO blocking and self-protection.",
                     Path.Combine(InstallDirectory, CoreExecutableName));
+                EnsureCoreParametersKey();
 
                 progress.Report(new SetupProgress(92, T("ProgressRegisterGuard")));
                 RegisterService(
@@ -316,7 +322,7 @@ internal sealed class SetupEngine
             return informational;
         }
 
-        return typeof(SetupEngine).Assembly.GetName().Version?.ToString(3) ?? "0.9.0";
+        return typeof(SetupEngine).Assembly.GetName().Version?.ToString(3) ?? "0.9.1";
     }
 
     private static int ComputeDirectorySizeKb(string directory)
@@ -361,15 +367,50 @@ internal sealed class SetupEngine
 
         var quotedBinPath = $"\"{executablePath}\"";
         var create = ServiceExists(name)
-            ? RunTool("sc.exe", "config", name, "binPath=", quotedBinPath, "start=", "demand")
-            : RunTool("sc.exe", "create", name, "binPath=", quotedBinPath, "start=", "demand", "DisplayName=", displayName);
+            ? RunTool(ScExecutablePath, "config", name, "binPath=", quotedBinPath, "start=", "demand")
+            : RunTool(ScExecutablePath, "create", name, "binPath=", quotedBinPath, "start=", "demand", "DisplayName=", displayName);
 
         if (create.ExitCode != 0)
         {
             throw new InvalidOperationException(T("ErrorServiceRegister", name, create.Output));
         }
 
-        RunTool("sc.exe", "description", name, description);
+        RunTool(ScExecutablePath, "description", name, description);
+    }
+
+    /// <summary>
+    /// Создаёт защищённую ветку Parameters службы для теневого якоря состояния.
+    /// Полный DACL применяется при включении самозащиты; на этапе установки
+    /// достаточно гарантировать существование подключа.
+    /// </summary>
+    private static void EnsureCoreParametersKey()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.CreateSubKey(
+                LimiterConstants.CoreServiceParametersRegistryPath, writable: true);
+            if (key is not null)
+            {
+                key.Flush();
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
+        {
+            // Установка продолжается: якорь будет создан службой при первом сохранении.
+        }
+    }
+
+    private static void DeleteCoreParametersKey()
+    {
+        try
+        {
+            Registry.LocalMachine.DeleteSubKeyTree(
+                LimiterConstants.CoreServiceParametersRegistryPath, throwOnMissingSubKey: false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
+        {
+            // Удаление службы через sc.exe зачистит ветку, если прав недостаточно.
+        }
     }
 
     // ---- Удаление ----
@@ -404,7 +445,7 @@ internal sealed class SetupEngine
                 {
                     if (ServiceExists(name))
                     {
-                        RunTool("sc.exe", "stop", name);
+                        RunTool(ScExecutablePath, "stop", name);
                     }
                 }
 
@@ -414,16 +455,17 @@ internal sealed class SetupEngine
                 StopUiAgent();
 
                 progress.Report(new SetupProgress(52, T("ProgressDeletingServices")));
+                DeleteCoreParametersKey();
                 foreach (var name in new[] { LimiterConstants.CoreServiceName, LimiterConstants.WatchdogServiceName })
                 {
                     if (ServiceExists(name))
                     {
-                        RunTool("sc.exe", "delete", name);
+                        RunTool(ScExecutablePath, "delete", name);
                     }
                 }
 
                 progress.Report(new SetupProgress(62, T("ProgressDeletingTask")));
-                RunTool("schtasks.exe", "/Delete", "/TN", LimiterConstants.GuardianTaskName, "/F");
+                RunTool(SchTasksExecutablePath, "/Delete", "/TN", LimiterConstants.GuardianTaskName, "/F");
 
                 progress.Report(new SetupProgress(70, T("ProgressDeletingShortcuts")));
                 DeleteShortcuts();
@@ -446,6 +488,130 @@ internal sealed class SetupEngine
                 progress.Report(new SetupProgress(100, T("ProgressUninstallDone")));
             },
             cancellationToken);
+    }
+
+    // ---- Тихие обновления ----
+
+    /// <summary>
+    /// Headless-обновление из Kasmilos.Core (LocalSystem/Session 0): останавливает службы,
+    /// подменяет бинарники из встроенного payload и возвращает службы в рабочее состояние.
+    /// state.bin в DataDirectory не затрагивается.
+    /// </summary>
+    public Task<int> SilentUpdateAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(() => RunSilentUpdate(cancellationToken), cancellationToken);
+
+    private int RunSilentUpdate(CancellationToken cancellationToken)
+    {
+        if (_dev is not null)
+        {
+            return 1;
+        }
+
+        var coreWasRunning = IsServiceRunning(LimiterConstants.CoreServiceName);
+        var guardWasRunning = IsServiceRunning(LimiterConstants.WatchdogServiceName);
+        var exitCode = 0;
+
+        try
+        {
+            // Короткоживущий (2-4 секунды) флаг: Guard и задача-страховщик не передёргивают Core,
+            // пока файлы заменяются. NTFS ACL и Service DACL не ослабляются: LocalSystem и так имеет FullControl.
+            WriteUnlockingFlag();
+            StopServiceAndWait(LimiterConstants.WatchdogServiceName, cancellationToken);
+            StopServiceAndWait(LimiterConstants.CoreServiceName, cancellationToken);
+            StopUiAgent();
+
+            var progress = new Progress<SetupProgress>(_ => { });
+            ExtractPayload(progress, cancellationToken);
+            CopyUninstaller();
+            RegisterUninstaller();
+        }
+        catch (Exception)
+        {
+            exitCode = 1;
+        }
+        finally
+        {
+            TryDeleteUnlockingFlag();
+            if (coreWasRunning || guardWasRunning)
+            {
+                RestoreServicesAfterUpdate();
+            }
+        }
+
+        App.ScheduleSelfDelete();
+        return exitCode;
+    }
+
+    private static void WriteUnlockingFlag()
+    {
+        Directory.CreateDirectory(DataDirectory);
+        File.WriteAllText(LimiterConstants.UnlockingFlagPath, DateTimeOffset.UtcNow.ToString("O"));
+    }
+
+    private static void TryDeleteUnlockingFlag()
+    {
+        try
+        {
+            if (File.Exists(LimiterConstants.UnlockingFlagPath))
+            {
+                File.Delete(LimiterConstants.UnlockingFlagPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Устаревший флаг удалит Core при следующем старте.
+        }
+    }
+
+    private static void StopServiceAndWait(string serviceName, CancellationToken cancellationToken)
+    {
+        if (!ServiceExists(serviceName))
+        {
+            return;
+        }
+
+        using var controller = new ServiceController(serviceName);
+        controller.Refresh();
+        if (controller.Status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending))
+        {
+            controller.Stop();
+        }
+
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            controller.Refresh();
+            if (controller.Status == ServiceControllerStatus.Stopped)
+            {
+                return;
+            }
+
+            Thread.Sleep(250);
+        }
+
+        throw new InvalidOperationException($"{serviceName} did not stop in time.");
+    }
+
+    private static void RestoreServicesAfterUpdate()
+    {
+        foreach (var name in new[] { LimiterConstants.CoreServiceName, LimiterConstants.WatchdogServiceName })
+        {
+            if (ServiceExists(name))
+            {
+                RunTool(ScExecutablePath, "config", name, "start=", "auto");
+            }
+        }
+
+        if (ServiceExists(LimiterConstants.CoreServiceName))
+        {
+            RunTool(ScExecutablePath, "start", LimiterConstants.CoreServiceName);
+        }
+
+        if (ServiceExists(LimiterConstants.WatchdogServiceName))
+        {
+            RunTool(ScExecutablePath, "start", LimiterConstants.WatchdogServiceName);
+        }
     }
 
     private void WaitForServicesStopped(CancellationToken cancellationToken)
@@ -609,7 +775,7 @@ internal sealed class SetupEngine
                 return OperationResult.Ok(T("ResultAppAlreadyRunning"));
             }
 
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{executable}\"") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(ExplorerExecutablePath, $"\"{executable}\"") { UseShellExecute = true });
             return OperationResult.Ok(T("ResultAppLaunched"));
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
@@ -763,9 +929,26 @@ internal sealed class SetupEngine
         using var process = Process.Start(startInfo)
                             ?? throw new InvalidOperationException(T("ErrorToolStart", fileName));
 
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit(30000);
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit(30000))
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException
+                                           or System.ComponentModel.Win32Exception
+                                           or NotSupportedException)
+            {
+                // Процесс уже завершился.
+            }
+        }
+
+        var output = outputTask.GetAwaiter().GetResult();
+        var error = errorTask.GetAwaiter().GetResult();
 
         var text = string.Join(" ", new[] { output.Trim(), error.Trim() }.Where(part => part.Length > 0));
         return (process.HasExited ? process.ExitCode : -1, text);

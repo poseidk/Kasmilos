@@ -5,16 +5,16 @@ using Kasmilos.Shared;
 namespace Kasmilos.Core.Services;
 
 /// <summary>
-/// Выданная задача капчи. <see cref="ExpiresAtUtc"/> нужен только для отображения в UiAgent,
-/// само истечение проверяется по монотонному <see cref="Environment.TickCount64"/>.
+/// An issued captcha challenge. <see cref="ExpiresAtUtc"/> is only for display in UiAgent;
+/// expiry itself is checked against monotonic <see cref="Environment.TickCount64"/>.
 /// </summary>
 public sealed record EmergencyChallenge(Guid ChallengeId, string Text, int MinTypingSeconds, DateTimeOffset ExpiresAtUtc);
 
 public readonly record struct EmergencyValidationResult(bool Success, string Message, bool Invalidate);
 
 /// <summary>
-/// Экстренная разблокировка: выдает длинную английскую фразу и принимает ее только
-/// при точном посимвольном совпадении и не раньше минимального времени ввода.
+/// Emergency unlock: issues a long English phrase and accepts it only on an exact
+/// character-for-character match and no earlier than the minimum typing time.
 /// </summary>
 public sealed class EmergencyChallengeService
 {
@@ -32,7 +32,7 @@ public sealed class EmergencyChallengeService
     private readonly object _gate = new();
     private ActiveChallenge? _active;
 
-    /// <summary>Создает новую задачу; предыдущая активная задача перестает действовать.</summary>
+    /// <summary>Issues a new challenge, invalidating any previous active one.</summary>
     public EmergencyChallenge Issue()
     {
         var text = ComposeText();
@@ -56,8 +56,8 @@ public sealed class EmergencyChallengeService
     }
 
     /// <summary>
-    /// Проверяет ответ и потребляет задачу. Несовпавший текст сбрасывает задачу,
-    /// слишком быстрый ввод — нет: пользователь может подтвердить тот же текст повторно.
+    /// Validates the answer and consumes the challenge. A mismatched text resets it,
+    /// but typing too fast does not, so the user can resubmit the same text.
     /// </summary>
     public EmergencyValidationResult ValidateAndConsume(Guid challengeId, string? answer)
     {
@@ -94,7 +94,7 @@ public sealed class EmergencyChallengeService
 
     private static string ComposeText()
     {
-        // Повторная попытка нужна только на случай, если санитайзер укоротил текст на границе диапазона.
+        // Retry in case the sanitizer trimmed the text at the edge of the range.
         for (var attempt = 0; attempt < 8; attempt++)
         {
             var text = Sanitize(ComposeDraft());
@@ -104,7 +104,7 @@ public sealed class EmergencyChallengeService
             }
         }
 
-        // Страховка: добираем длину повтором нейтрального предложения с обрезкой по границе слова.
+        // Fallback: pad the length by repeating a neutral sentence, trimmed at a word boundary.
         var builder = new StringBuilder();
         while (builder.Length < MinTextLength + 20)
         {
@@ -120,7 +120,7 @@ public sealed class EmergencyChallengeService
         return fallback.Length > MaxTextLength ? TrimToLength(fallback, MaxTextLength) : fallback;
     }
 
-    /// <summary>6-7 единиц текста (предложения и фразы); последняя единица добирает общую длину.</summary>
+    /// <summary>6-7 text units (sentences and phrases); the last unit pads the total length.</summary>
     private static string ComposeDraft()
     {
         var unitCount = RandomNumberGenerator.GetInt32(6, 8);
@@ -143,14 +143,14 @@ public sealed class EmergencyChallengeService
         units.Count == 0 ? 0 : units.Sum(unit => unit.Length) + units.Count - 1;
 
     /// <summary>
-    /// Финальная единица: предложение, при необходимости удлиненное придаточными оборотами.
-    /// Остается одним предложением, поэтому общее число единиц не растет.
+    /// Final unit: one sentence, extended with subordinate clauses if needed. It stays
+    /// a single sentence, so the total unit count does not grow.
     /// </summary>
     private static string BuildTail(int minLength, int maxLength)
     {
         var sentence = BuildSentence();
         var text = sentence.EndsWith('?')
-            // Вопросительный хвост превращаем в утверждение, чтобы к нему можно было добавить оборот.
+            // Turn a question into a statement so a clause can be appended to it.
             ? sentence[..^1] + "."
             : sentence.TrimEnd('.');
 
@@ -285,7 +285,7 @@ public sealed class EmergencyChallengeService
             "The quiet harbor kept three brass compasses under the old stone bridge.", MaxSentenceLength);
     }
 
-    /// <summary>Обрезает по границе слова, убирает висячие служебные слова и закрывает точкой.</summary>
+    /// <summary>Trims at a word boundary, drops dangling stop words, and ends with a period.</summary>
     private static string TrimToLength(string text, int maxLength)
     {
         var limit = maxLength - 1;
@@ -314,7 +314,7 @@ public sealed class EmergencyChallengeService
         return string.Join(' ', words).TrimEnd(',', ':', '-') + ".";
     }
 
-    /// <summary>Оставляет только разрешенный печатный ASCII и схлопывает пробелы.</summary>
+    /// <summary>Keeps only allowed printable ASCII and collapses whitespace.</summary>
     private static string Sanitize(string text)
     {
         var builder = new StringBuilder(text.Length);
@@ -338,7 +338,7 @@ public sealed class EmergencyChallengeService
 
         var cleaned = builder.ToString();
 
-        // Схлопываем повторные пробелы и убираем пробел перед знаком препинания.
+        // Collapse repeated spaces and remove spaces before punctuation.
         while (cleaned.Contains("  ", StringComparison.Ordinal))
         {
             cleaned = cleaned.Replace("  ", " ", StringComparison.Ordinal);
@@ -370,14 +370,14 @@ public sealed class EmergencyChallengeService
 
     private static string Time() => Pick(Times);
 
-    /// <summary>Формы времени без предлога — для шаблонов вида "until {time}".</summary>
+    /// <summary>Time forms without a preposition, for templates like "until {time}".</summary>
     private static string TimePlain() => Pick(TimesPlain);
 
     private static string Place() => Pick(Places);
 
     private static string Starter() => Pick(Starters);
 
-    /// <summary>Случайное число 2-4 цифры, без ведущих нулей.</summary>
+    /// <summary>Random 2-4 digit number without leading zeros.</summary>
     private static string Number() => RandomNumberGenerator.GetInt32(0, 3) switch
     {
         0 => RandomNumberGenerator.GetInt32(10, 100).ToString(),
@@ -445,7 +445,7 @@ public sealed class EmergencyChallengeService
         "the evening", "the storm ends", "the bell rings"
     ];
 
-    /// <summary>Служебные слова, которые нельзя оставлять в конце обрезанной фразы.</summary>
+    /// <summary>Stop words that must not remain at the end of a trimmed phrase.</summary>
     private static readonly string[] TrailingStopWords =
     [
         "the", "a", "an", "and", "but", "while", "then", "of", "to", "in", "on", "at",
@@ -464,7 +464,7 @@ public sealed class EmergencyChallengeService
         "Meanwhile", "Later", "Besides", "However", "Sometimes", "Everyone", "Someone", "Tonight"
     ];
 
-    /// <summary>Придаточные обороты для добивки финальной единицы до нужной длины.</summary>
+    /// <summary>Subordinate clauses used to pad the final unit to the target length.</summary>
     private static readonly string[] TailClauses =
     [
         "nobody counted the small lanterns again",
