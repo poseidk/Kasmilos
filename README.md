@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/appicon.png" alt="Kasmilos" width="72" />
+  <img src="src/Kasmilos.UiAgent/Assets/appicon.png" alt="Kasmilos" width="72" />
   <p><strong><font size="6">Kasmilos</font></strong></p>
   <p>Free, open-source gaming time limiter for Windows</p>
   <p>
